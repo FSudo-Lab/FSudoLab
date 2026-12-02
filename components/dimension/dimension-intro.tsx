@@ -26,6 +26,22 @@ const CHAPTERS = [
 ] as const
 const POINTS = CHAPTERS.map((c) => c.at / LEN)
 
+/**
+ * Cue points for the future, optional sound design (WEB-03 prepares them; no audio is played).
+ * `p` is the intro's scroll progress (0 → 1), the same value that drives picture and copy, so sound will
+ * follow the scrub in both directions. Each crossing dispatches `fs:dimension-cue` on window with
+ * `{ id, direction: 1 | -1 }`; `ambience` fires when the visitor is (back) in the dimension. A sound layer
+ * must stay opt-in and fall silent before the showcase film (its voice-over) can play.
+ */
+export const DIMENSION_AUDIO_CUES = [
+  { id: 'ambience', p: 0, note: 'dimension ambience bed, while the intro is on screen' },
+  { id: 'fragments', p: 0.27, note: 'logo shards leave their resting places (j 0.3)' },
+  { id: 'rings', p: 0.31, note: 'rings leave their orbits (j 0.34); they lock at p 0.597' },
+  { id: 'assembled', p: 0.58, note: 'official logo complete + lighting accent (j 0.6)' },
+  { id: 'portal', p: 0.947, note: 'gateway membrane opens (j 0.95)' },
+  { id: 'emergence', p: 1, note: 'website reached; ambience fades out' },
+] as const
+
 function pickTier(): DimensionTier {
   const nav = navigator as Navigator & { deviceMemory?: number }
   const cores = nav.hardwareConcurrency || 4
@@ -89,7 +105,7 @@ export function DimensionIntro() {
       if (frames === 40) sampleStart = now
       if (frames === 130) {
         const ms = (now - sampleStart) / 90
-        if (ms > 22 && scene.dpr > 0.75) scene.setDpr(scene.dpr - 0.25)
+        if (ms > 22 && scene.dpr > 0.75 && !forceDpr) scene.setDpr(scene.dpr - 0.25)
         frames = 0
       }
       kick()
@@ -114,11 +130,17 @@ export function DimensionIntro() {
     cleanups.push(() => { io.disconnect(); ro.disconnect(); document.removeEventListener('visibilitychange', onVis) })
 
     // ── The world (three.js is its own chunk) ───────────────────────────────────────────────────
-    const forceOff = new URLSearchParams(window.location.search).has('dimfallback')
+    // QA switches: ?dimfallback (CSS world), ?dimclouds=0 / ?dimfrag=0 (WEB-02-equivalent scene), ?dimdpr=N (fixed DPR),
+    // ?dimcheck (logo silhouette IoU on window.__fsLogoCheck).
+    const qs = new URLSearchParams(window.location.search)
+    const forceOff = qs.has('dimfallback')
+    const forceDpr = qs.has('dimdpr') ? Number(qs.get('dimdpr')) || undefined : undefined
     if (!webglOk() || forceOff) setGl('off')
     else {
       import('./dimension-scene')
-        .then(({ createDimensionScene }) => (disposed ? null : createDimensionScene(canvas, { tier: pickTier() })))
+        .then(({ createDimensionScene }) => (disposed ? null : createDimensionScene(canvas, {
+          tier: pickTier(), clouds: qs.get('dimclouds') !== '0', fragments: qs.get('dimfrag') !== '0', forceDpr, check: qs.has('dimcheck'),
+        })))
         .then((s) => {
           if (!s) return
           if (disposed) { s.dispose(); return }
@@ -153,6 +175,9 @@ export function DimensionIntro() {
     let quietUntil = 0
     let playTl: { kill: () => void } | null = null
     let arrived = false
+    let lastP = 0
+    let wasOn = true
+    const cue = (id: string, direction: 1 | -1) => window.dispatchEvent(new CustomEvent('fs:dimension-cue', { detail: { id, direction } }))
     let info = { start: 0, end: 1 }
     const scrollTo = (y: number) => window.scrollTo(0, y)
     const yAt = (p: number) => info.start + (info.end - info.start) * p
@@ -193,6 +218,14 @@ export function DimensionIntro() {
               setActive(t < 1.6 ? 0 : t < 4.6 ? 1 : t < 8 ? 2 : 3)
               root.style.setProperty('--dim-p', progress.toFixed(4))
               html.dataset.dimension = progress < 0.955 ? 'on' : 'off'
+              for (const c of DIMENSION_AUDIO_CUES) {
+                if (c.p > 0 && lastP < c.p && progress >= c.p) cue(c.id, 1)
+                else if (c.p > 0 && progress < c.p && lastP >= c.p) cue(c.id, -1)
+              }
+              const on = progress < 0.999
+              if (on && !wasOn) cue('ambience', -1)
+              wasOn = on
+              lastP = progress
               // The page's smooth CSS scrolling would fight the scrub and the snap: off while here.
               html.style.scrollBehavior = progress < 1 ? 'auto' : ''
               // Arriving at the website: let the team's scene stepper ignore the tail of the gesture.
@@ -214,8 +247,8 @@ export function DimensionIntro() {
         tl.to('.dim-ch1', { autoAlpha: 0, y: -36, duration: 0.9, ease: 'power1.in' }, 0.7)
         tl.fromTo('.dim-ch2', { autoAlpha: 0, y: 32 }, { autoAlpha: 1, y: 0, duration: 0.8, ease: 'power2.out' }, 1.9)
         tl.to('.dim-ch2', { autoAlpha: 0, y: -28, duration: 0.7, ease: 'power1.in' }, 4.1)
-        tl.fromTo('.dim-ch3', { autoAlpha: 0, y: 30, scale: 0.98 }, { autoAlpha: 1, y: 0, scale: 1, duration: 0.9, ease: 'power2.out' }, 4.9)
-        tl.fromTo('.dim-enter', { autoAlpha: 0, y: 14 }, { autoAlpha: 1, y: 0, duration: 0.6, ease: 'power2.out' }, 5.3)
+        tl.fromTo('.dim-ch3', { autoAlpha: 0, y: 30, scale: 0.98 }, { autoAlpha: 1, y: 0, scale: 1, duration: 0.6, ease: 'power2.out' }, 5.4)
+        tl.fromTo('.dim-enter', { autoAlpha: 0, y: 14 }, { autoAlpha: 1, y: 0, duration: 0.5, ease: 'power2.out' }, 5.6)
         tl.to(['.dim-ch3', '.dim-enter'], { autoAlpha: 0, y: -24, duration: 0.6, ease: 'power1.in' }, 7.0)
         // Emergence: light swells as the membrane nears, the chrome bows out, the stage hands over.
         tl.fromTo('.dim-bloom', { opacity: 0 }, { opacity: 1, duration: 1.0, ease: 'sine.in' }, 8.6)
@@ -225,6 +258,7 @@ export function DimensionIntro() {
         tl.to({}, { duration: 0 }, LEN)
       }, root)
       root.dataset.ready = 'true'
+      if (window.scrollY < info.end) cue('ambience', 1)
       revert = () => ctx.revert()
 
       // Glide the native scroll position (used by Enter and Play); manual input always wins.
@@ -306,7 +340,7 @@ export function DimensionIntro() {
           ref={canvasRef}
           className="dim-canvas"
           role="img"
-          aria-label="A journey through a vast violet dimension: a polished graphite plain, monumental slabs and a colonnade, toward a glowing gateway framed by three rings that lock into alignment."
+          aria-label="A journey through a vast violet dimension: a polished graphite plain, monumental slabs and a colonnade, toward a glowing gateway framed by three rings. Fragments of the FSudoLab logo drift toward the gateway and assemble into the complete logo as the rings lock into alignment."
         />
         <div className="dim-vignette" aria-hidden="true" />
         <div className="dim-grain" aria-hidden="true" />

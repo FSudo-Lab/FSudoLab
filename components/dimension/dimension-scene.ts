@@ -10,9 +10,16 @@
 //   j 1.00  Emergence          through the gateway: its membrane opens onto the real website behind the canvas
 //
 // The gateway membrane writes transparent pixels (NoBlending, premultiplied alpha), so the page under the
-// canvas (the FSudoLab hero) is what you see through it. No logo, no blob, no second canvas.
+// canvas (the FSudoLab hero) is what you see through it. No second canvas; the blob stays on the website.
+//
+// WEB-03 adds (pure functions of j; the slow clock only drives drift):
+//   - organic violet cloud banks behind the architecture (procedural, domain-warped noise billboards)
+//   - the official logo, cut into shards traced from its own pixels (logo-geometry.ts): hidden in the haze
+//     in chapter 1, resting in the colonnade in chapter 2, converging on curved paths while the rings lock,
+//     assembled exactly inside the gateway at j 0.6 (the climax), then leading the way into the portal.
 
 import * as THREE from 'three'
+import { buildLogoShards } from './logo-geometry'
 
 export type DimensionTier = 'high' | 'mid' | 'low'
 export type DimensionScene = {
@@ -69,11 +76,13 @@ function keyed(j: number) {
   return { t: (i + u) / (n - 1), i, u }
 }
 
-export async function createDimensionScene(canvas: HTMLCanvasElement, opts: { tier: DimensionTier }): Promise<DimensionScene> {
+export type DimensionOptions = { tier: DimensionTier; clouds?: boolean; fragments?: boolean; forceDpr?: number; check?: boolean }
+
+export async function createDimensionScene(canvas: HTMLCanvasElement, opts: DimensionOptions): Promise<DimensionScene> {
   const { tier } = opts
   const low = tier === 'low'
-  const maxDpr = tier === 'high' ? 1.5 : tier === 'mid' ? 1.25 : 1
-  let dpr = Math.min(window.devicePixelRatio || 1, maxDpr)
+  const maxDpr = opts.forceDpr ?? (tier === 'high' ? 1.5 : tier === 'mid' ? 1.25 : 1)
+  let dpr = opts.forceDpr ?? Math.min(window.devicePixelRatio || 1, maxDpr)
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' })
   renderer.setPixelRatio(dpr)
@@ -448,6 +457,120 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: { ti
     scene.add(dust)
   }
 
+  // ── WEB-03: organic violet cloud banks behind the architecture ────────────────────────────
+  // Large soft billboards far behind the monoliths (depth-tested, so the architecture stays in front).
+  // Each is domain-warped fbm, lit from below, drifting very slowly; real 3D positions give natural
+  // parallax as the camera travels.
+  const clouds: THREE.Mesh[] = []
+  if (opts.clouds !== false) {
+    const cloudGeo = keep(new THREE.PlaneGeometry(1, 1))
+    const cloudBase = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { uTime: { value: 0 }, uSeed: { value: 0 }, uAlpha: { value: 0.5 } },
+      vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: /* glsl */ `
+        varying vec2 vUv; uniform float uTime, uSeed, uAlpha;
+        ${NOISE}
+        void main(){
+          vec2 p = vUv * 2.0 - 1.0;
+          float r = length(p * vec2(1.0, 1.55));
+          vec2 q = vUv * 2.6 + uSeed * 7.3;
+          vec2 w = vec2(fbm(q + vec2(uTime * 0.011, 0.0)), fbm(q + vec2(3.1, -uTime * 0.009)));
+          float n = fbm(q * 1.15 + w * 1.7 + vec2(uTime * 0.005, uTime * 0.002));
+          float body = smoothstep(0.36, 0.76, n) * smoothstep(1.0, 0.28, r);
+          float rim = smoothstep(0.5, 0.92, fbm(q * 2.2 + w * 2.3 - uTime * 0.004));
+          vec3 deep = vec3(0.085, 0.05, 0.18), lit = vec3(0.50, 0.31, 0.88);
+          vec3 col = mix(deep, lit, clamp(rim * 0.55 + (1.0 - vUv.y) * 0.3, 0.0, 1.0));
+          gl_FragColor = vec4(col, body * uAlpha);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    })
+    const layout: [number, number, number, number, number, number][] = [
+      // x, y, z, width, height, alpha
+      // high banks above the monolith skyline, one low bank seen through the colonnade, side banks
+      [-330, 330, -820, 820, 300, 0.85], [300, 300, -900, 900, 320, 0.8], [10, 70, -720, 620, 230, 0.7],
+      [20, 430, -1050, 1200, 420, 0.6], [-560, 230, -560, 600, 260, 0.75], [560, 250, -520, 620, 260, 0.75], [120, 360, -560, 700, 260, 0.5],
+    ]
+    for (const [i, [x, y, z, cw, ch, a]] of layout.slice(0, low ? 3 : layout.length).entries()) {
+      const m = keep(cloudBase.clone())
+      m.uniforms.uSeed.value = i * 1.37 + 0.4
+      m.uniforms.uAlpha.value = a
+      const mesh = new THREE.Mesh(cloudGeo, m)
+      mesh.position.set(x, y, z)
+      mesh.scale.set(cw, ch, 1)
+      mesh.renderOrder = -5
+      scene.add(mesh)
+      clouds.push(mesh)
+    }
+    cloudBase.dispose()
+  }
+
+  // ── WEB-03: the official logo, assembled from shards traced from its own pixels ─────────────
+  const LOGO_H = 27
+  const LOGO_HOME = GATE.clone().add(new THREE.Vector3(0, 0.5, 4.5))
+  const glowU = { value: 0.1 }
+  const fogMulU = { value: 1 }
+  const logoMat = keep(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.32, roughness: 0.34, envMapIntensity: 0.95 }))
+  logoMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uGlow = glowU
+    sh.uniforms.uFogMul = fogMulU
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uGlow;\nuniform float uFogMul;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vColor.rgb * uGlow;')
+      .replace('#include <fog_fragment>', [
+        '#ifdef USE_FOG',
+        '  float fogFactor = (1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth)) * uFogMul;',
+        '  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);',
+        '#endif',
+      ].join('\n'))
+  }
+  type Shard = { mesh: THREE.Mesh; home: THREE.Vector3; S: THREE.Vector3; C: THREE.Vector3; Sq: THREE.Quaternion; axis: THREE.Vector3; spin: number; a: number; b: number; phase: number }
+  const shards: Shard[] = []
+  if (opts.fragments !== false) {
+    try {
+      const built = await buildLogoShards({ count: low ? 9 : 14, height: LOGO_H, depth: LOGO_H * 0.025, check: opts.check })
+      if (opts.check) (window as Window & { __fsLogoCheck?: unknown }).__fsLogoCheck = built.check
+      const fr = rng(7311)
+      built.shards.forEach((sh, i) => {
+        keep(sh.geometry)
+        const side = i % 2 ? 1 : -1
+        // Intentional resting places along the colonnade, both sides, rising toward the far end.
+        const S = new THREE.Vector3(side * (5 + fr() * 7), 26 + fr() * 24, -92 - (i / built.shards.length) * 165 - fr() * 10)
+        const F = LOGO_HOME.clone().add(sh.home)
+        const mid = S.clone().lerp(F, 0.5)
+        const out = new THREE.Vector2(mid.x, mid.y - GATE.y).normalize().multiplyScalar(14)
+        const C = mid.add(new THREE.Vector3(out.x, out.y + 8, 0))
+        const Sq = new THREE.Quaternion().setFromEuler(new THREE.Euler((fr() - 0.5) * 2.6, (fr() - 0.5) * 2.6, (fr() - 0.5) * 2.2))
+        const mesh = new THREE.Mesh(sh.geometry, logoMat)
+        scene.add(mesh)
+        shards.push({ mesh, home: sh.home, S, C, Sq, axis: new THREE.Vector3(fr() - 0.5, fr() - 0.5, fr() - 0.5).normalize(), spin: 0.8 + fr() * 1.6, a: 0, b: 0, phase: fr() * 6.28 })
+      })
+      // They rest through chapter 2 (until j 0.3); farther shards set off first; all are home by j 0.6, as the rings lock.
+      const order = shards.map((sh, i) => ({ i, d: sh.S.distanceTo(LOGO_HOME) })).sort((x, y) => y.d - x.d)
+      order.forEach(({ i }, rank) => {
+        shards[i].a = 0.3 + 0.12 * (rank / Math.max(1, order.length - 1))
+        shards[i].b = Math.min(0.6, shards[i].a + 0.2 + 0.03 * fr())
+      })
+    } catch { /* the logo is an enhancement: the world still renders without it */ }
+  }
+  const keyLight = new THREE.SpotLight(0xe4d9ff, 0, 0, 0.2, 0.75, 2)
+  keyLight.position.copy(LOGO_HOME).add(new THREE.Vector3(-46, 64, 120))
+  keyLight.target.position.copy(LOGO_HOME)
+  scene.add(keyLight, keyLight.target)
+  if (opts.check) {
+    // QA probe: exact shard transforms and their assembled targets (to verify determinism and assembly).
+    ;(window as Window & { __fsDimProbe?: unknown }).__fsDimProbe = {
+      shards: () => shards.map((sh) => ({ p: sh.mesh.position.toArray(), q: sh.mesh.quaternion.toArray(), s: sh.mesh.scale.x, home: sh.home.toArray() })),
+      logoHome: LOGO_HOME.toArray(),
+      info: () => ({ ...renderer.info.render, geometries: renderer.info.memory.geometries, programs: renderer.info.programs?.length }),
+    }
+  }
+  const qId = new THREE.Quaternion()
+  const qSpin = new THREE.Quaternion()
+  const tmp = new THREE.Vector3()
+  const logoPos = new THREE.Vector3()
+
   // ── Per-frame state ──────────────────────────────────────────────────────────────────────────
   const posCurve = new THREE.CatmullRomCurve3(KEY_POS, false, 'centripetal')
   const tgtCurve = new THREE.CatmullRomCurve3(KEY_TGT, false, 'centripetal')
@@ -503,6 +626,39 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: { ti
         dustMat.uniforms.uTime.value = t
         dustMat.uniforms.uPx.value = dpr
       }
+      for (const c of clouds) {
+        c.lookAt(camPos.x, c.position.y, camPos.z)
+        ;(c.material as THREE.ShaderMaterial).uniforms.uTime.value = t
+      }
+
+      // Logo formation. Home: centred in the gateway, just in front of the membrane. After the climax it
+      // glides back through the membrane (which hides it), leading the way into the portal.
+      const recede = smooth(0.72, 0.88, j)
+      logoPos.copy(LOGO_HOME)
+      logoPos.z -= recede * 15
+      for (const sh of shards) {
+        const u = smooth(sh.a, sh.b, j)
+        const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2
+        const F = tmp.copy(logoPos).add(sh.home)
+        // Quadratic Bezier: rest -> swing out around the gateway axis -> exact home.
+        const k0 = (1 - e) * (1 - e), k1 = 2 * e * (1 - e), k2 = e * e
+        sh.mesh.position.set(
+          sh.S.x * k0 + sh.C.x * k1 + F.x * k2,
+          sh.S.y * k0 + sh.C.y * k1 + F.y * k2 + Math.sin(t * 0.55 + sh.phase) * 0.45 * (1 - e),
+          sh.S.z * k0 + sh.C.z * k1 + F.z * k2,
+        )
+        // Orientation: scattered -> aligned; the residual spin is a function of scroll and dies out.
+        qSpin.setFromAxisAngle(sh.axis, (1 - e) * (1 - e) * sh.spin * (1 + j * 3))
+        sh.mesh.quaternion.copy(sh.Sq).multiply(qSpin).slerp(qId, smooth(0, 1, e))
+        // Chapter 1 keeps them as tiny distant specks; they reach full size as the camera enters the colonnade.
+        sh.mesh.scale.setScalar(0.22 + 0.78 * smooth(0.06, 0.26, j))
+        sh.mesh.visible = j < 0.9
+      }
+      const assembled = smooth(0.56, 0.6, j)
+      const accent = assembled * (1 - smooth(0.64, 0.76, j))
+      glowU.value = 0.08 + 0.32 * accent + 0.08 * assembled
+      fogMulU.value = 1 - 0.88 * smooth(0.42, 0.6, j)
+      keyLight.intensity = 90000 * smooth(0.48, 0.6, j) * (1 - smooth(0.74, 0.86, j))
       renderer.render(scene, camera)
     },
     resize(w, h) {
