@@ -96,11 +96,19 @@ export function SceneStepper() {
       raf = requestAnimationFrame(step)
     }
 
+    /** Where the story starts: the hero. Above it is the cinematic intro (WEB-02), which scrolls
+     *  natively with its own scrubbed timeline, so gestures there are never ours. */
+    const storyFrom = () => {
+      const hero = document.getElementById('top')
+      return hero && hero.offsetParent !== null ? Math.round(topOf(hero)) : 0
+    }
+
     /** Is this gesture ours (glide) or the page's (free scroll)? */
     const inStory = (dir: 1 | -1) => {
       const y = window.scrollY
       const f = freeFrom()
-      return dir > 0 ? y < f - 4 : y <= f + 4
+      const s = storyFrom()
+      return dir > 0 ? y >= s - 4 && y < f - 4 : y > s + 4 && y <= f + 4
     }
     const move = (dir: 1 | -1) => {
       if (tween || performance.now() < cooldownUntil) return
@@ -203,6 +211,9 @@ export function SceneStepper() {
       html.style.scrollBehavior = ''
       cooldownUntil = performance.now() + 500
     }
+    // Arriving at the hero from the cinematic intro (WEB-02): ignore the rest of that gesture too.
+    const onIntroArrive = () => { cooldownUntil = performance.now() + 600 }
+    window.addEventListener('fs:intro-arrive', onIntroArrive)
     window.addEventListener('fs:jump', onJump)
     window.addEventListener('wheel', onWheel, { passive: false })
     window.addEventListener('touchstart', onTouchStart, { passive: true })
@@ -211,6 +222,7 @@ export function SceneStepper() {
     window.addEventListener('keydown', onKey)
     return () => {
       mo.disconnect()
+      window.removeEventListener('fs:intro-arrive', onIntroArrive)
       window.removeEventListener('fs:jump', onJump)
       cancelAnimationFrame(raf)
       html.style.scrollBehavior = ''

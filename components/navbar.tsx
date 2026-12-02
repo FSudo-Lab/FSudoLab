@@ -6,7 +6,7 @@ import { ArrowUpRight, Menu, X } from 'lucide-react'
 
 const logoUrl = '/fsudolablogo.webp'
 const navItems = [
-  { label: 'About us', href: '#about-us' },
+  { label: 'About us', href: '#about' }, // WEB-02: the restored About FSudoLab section
   { label: 'Services', href: '#services' },
   { label: 'Our team', href: '#insights' },
   { label: 'Partners', href: '#partners' },

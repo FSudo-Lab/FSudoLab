@@ -1,0 +1,527 @@
+// FSudoLab — Beyond Dimensions. One procedural Three.js world, rendered into one canvas.
+//
+// The camera travels down a single path. Everything is a pure function of the journey value j (0 → 1),
+// which the intro's scrubbed GSAP timeline feeds in, plus a slow clock for living details (veils, dust,
+// membrane). Nothing is rebuilt while scrolling; the scene is created once and only re-rendered.
+//
+//   j 0.00  The unknown        low over a polished graphite plain; monoliths and a horizon arc in violet haze
+//   j 0.33  Beyond reality     inside a colossal colonnade of ribbed fins, looking up at its lintels
+//   j 0.62  Conquering limits  facing the gateway; three segmented rings have swung into alignment around it
+//   j 1.00  Emergence          through the gateway: its membrane opens onto the real website behind the canvas
+//
+// The gateway membrane writes transparent pixels (NoBlending, premultiplied alpha), so the page under the
+// canvas (the FSudoLab hero) is what you see through it. No logo, no blob, no second canvas.
+
+import * as THREE from 'three'
+
+export type DimensionTier = 'high' | 'mid' | 'low'
+export type DimensionScene = {
+  render(j: number, t: number): void
+  resize(w: number, h: number): void
+  setDpr(dpr: number): void
+  readonly dpr: number
+  dispose(): void
+}
+
+const GATE = new THREE.Vector3(0, 26, -340)
+const GATE_R = 24
+
+// Deterministic randomness, so the world is the same on every visit.
+function rng(seed: number) {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+const smooth = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
+  return t * t * (3 - 2 * t)
+}
+
+const NOISE = /* glsl */ `
+  float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float noise(vec2 p){
+    vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+  }
+  float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++){ v += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; } return v; }
+`
+
+// ── Camera path: keys in journey time ───────────────────────────────────────────────────────
+const KEY_J = [0, 0.16, 0.33, 0.47, 0.62, 0.8, 0.95, 1]
+const KEY_POS = [
+  [0, 5.2, 46], [2.5, 7.5, 6], [0, 12, -72], [-3.5, 18, -158], [0, 24, -222], [0, 25.6, -296], [0, 26, -330], [0, 26, -339.3],
+].map(([x, y, z]) => new THREE.Vector3(x, y, z))
+const KEY_TGT = [
+  [0, 17, -170], [-2, 22, -160], [0, 40, -230], [1, 30, -300], [0, 8, -340], [0, 22, -345], [0, 26, -360], [0, 26, -390],
+].map(([x, y, z]) => new THREE.Vector3(x, y, z))
+const KEY_FOV = [48, 52, 60, 55, 46, 50, 56, 62]
+
+function keyed(j: number) {
+  const n = KEY_J.length
+  let i = 0
+  while (i < n - 2 && j > KEY_J[i + 1]) i++
+  const u = Math.min(1, Math.max(0, (j - KEY_J[i]) / (KEY_J[i + 1] - KEY_J[i])))
+  return { t: (i + u) / (n - 1), i, u }
+}
+
+export async function createDimensionScene(canvas: HTMLCanvasElement, opts: { tier: DimensionTier }): Promise<DimensionScene> {
+  const { tier } = opts
+  const low = tier === 'low'
+  const maxDpr = tier === 'high' ? 1.5 : tier === 'mid' ? 1.25 : 1
+  let dpr = Math.min(window.devicePixelRatio || 1, maxDpr)
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' })
+  renderer.setPixelRatio(dpr)
+  renderer.setClearColor(0x000000, 0)
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 0.94
+  renderer.outputColorSpace = THREE.SRGBColorSpace
+
+  const scene = new THREE.Scene()
+  scene.fog = new THREE.FogExp2(new THREE.Color('#1c1533'), 0.0058)
+  const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 3200)
+
+  const disposables: { dispose(): void }[] = []
+  const keep = <T extends { dispose(): void }>(x: T) => (disposables.push(x), x)
+  const rand = rng(20261203)
+
+  // ── Environment: a violet horizon for reflections on graphite and metal ───────────────────
+  const envScene = new THREE.Scene()
+  const envMat = keep(new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    vertexShader: /* glsl */ `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      varying vec3 vDir;
+      void main(){
+        vec3 d = normalize(vDir); float h = d.y;
+        vec3 col = mix(vec3(0.26, 0.14, 0.52), vec3(0.025, 0.02, 0.05), smoothstep(0.0, 0.3, h));
+        col = mix(col, vec3(0.01, 0.01, 0.015), smoothstep(0.0, -0.25, h));
+        col += vec3(1.4, 1.0, 2.2) * pow(max(dot(d, normalize(vec3(0.0, 0.05, -1.0))), 0.0), 40.0);
+        col += vec3(0.5, 0.45, 0.8) * pow(max(h, 0.0), 6.0) * 0.4;
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+  }))
+  envScene.add(new THREE.Mesh(keep(new THREE.SphereGeometry(100, 32, 16)), envMat))
+  const pmrem = new THREE.PMREMGenerator(renderer)
+  const envTex = keep(pmrem.fromScene(envScene, 0, 0.1, 400).texture)
+  pmrem.dispose()
+  scene.environment = envTex
+
+  // ── Sky: graphite zenith, violet horizon band, the gateway's glow, slow high veils (no stars) ──
+  const skyMat = keep(new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: { uTime: { value: 0 } },
+    vertexShader: /* glsl */ `
+      varying vec3 vDir;
+      void main(){ vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`,
+    fragmentShader: /* glsl */ `
+      varying vec3 vDir; uniform float uTime;
+      ${NOISE}
+      void main(){
+        vec3 d = normalize(vDir); float h = d.y;
+        vec3 horizon = vec3(0.12, 0.062, 0.235);
+        vec3 mid = vec3(0.032, 0.02, 0.066);
+        vec3 zenith = vec3(0.010, 0.009, 0.020);
+        vec3 col = mix(horizon, mid, smoothstep(0.0, 0.16, h));
+        col = mix(col, zenith, smoothstep(0.14, 0.75, h));
+        float g = max(dot(d, normalize(vec3(0.0, 0.035, -1.0))), 0.0);
+        col += vec3(0.62, 0.42, 1.0) * pow(g, 90.0) * 1.2;
+        col += vec3(0.40, 0.22, 0.82) * pow(g, 9.0) * 0.26;
+        vec2 q = d.xz / max(h + 0.22, 0.06);
+        float n = fbm(q * 0.85 + vec2(uTime * 0.006, uTime * 0.003));
+        float veil = smoothstep(0.48, 0.86, n) * smoothstep(0.03, 0.3, h) * (1.0 - smoothstep(0.45, 0.95, h));
+        col += vec3(0.20, 0.08, 0.36) * veil * 0.55;
+        col = mix(col, vec3(0.007, 0.006, 0.012), smoothstep(0.0, -0.08, h));
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }))
+  const sky = new THREE.Mesh(keep(new THREE.SphereGeometry(1500, 48, 24)), skyMat)
+  sky.renderOrder = -10
+  sky.frustumCulled = false
+  scene.add(sky)
+
+  // ── Lights ──────────────────────────────────────────────────────────────────────────────────
+  scene.add(new THREE.HemisphereLight(0x3b2b6e, 0x050408, 0.55))
+  const rim = new THREE.DirectionalLight(0x9a73ff, 2.4)
+  rim.position.set(30, 70, -460)
+  rim.target.position.set(0, 0, 0)
+  scene.add(rim, rim.target)
+  const top = new THREE.DirectionalLight(0xc3b0ff, 0.55)
+  top.position.set(-40, 200, -60)
+  scene.add(top)
+  const fill = new THREE.DirectionalLight(0x5763ff, 0.28)
+  fill.position.set(-60, 20, 120)
+  scene.add(fill)
+  const gateLight = new THREE.PointLight(0xb08cff, 5200, 0, 1.75)
+  gateLight.position.copy(GATE).add(new THREE.Vector3(0, -6, 6))
+  scene.add(gateLight)
+
+  // ── Materials ───────────────────────────────────────────────────────────────────────────────
+  const graphite = keep(new THREE.MeshStandardMaterial({ color: 0x17141f, metalness: 0.62, roughness: 0.42, envMapIntensity: 0.85 }))
+  const graphiteDark = keep(new THREE.MeshStandardMaterial({ color: 0x100e16, metalness: 0.5, roughness: 0.55, envMapIntensity: 0.6 }))
+  const ringMetal = keep(new THREE.MeshStandardMaterial({ color: 0x1d1829, metalness: 0.78, roughness: 0.32, envMapIntensity: 1.0 }))
+  const gateMetal = keep(new THREE.MeshStandardMaterial({ color: 0x2b2342, metalness: 0.85, roughness: 0.24, envMapIntensity: 1.2 }))
+  const seamMat = keep(new THREE.MeshBasicMaterial({ color: 0x6f49d8, toneMapped: false }))
+  const ringStripMat = keep(new THREE.MeshBasicMaterial({ color: 0xb595ff, toneMapped: false }))
+  const rimMat = keep(new THREE.MeshBasicMaterial({ color: 0xeee2ff, toneMapped: false, fog: false }))
+
+  const unitBox = keep(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0))
+  const centredBox = keep(new THREE.BoxGeometry(1, 1, 1))
+  const m4 = new THREE.Matrix4()
+  const q = new THREE.Quaternion()
+  const v = new THREE.Vector3()
+  const s = new THREE.Vector3()
+  const instanced = (geo: THREE.BufferGeometry, mat: THREE.Material, list: { p: THREE.Vector3; s: THREE.Vector3; r?: THREE.Euler }[]) => {
+    const mesh = new THREE.InstancedMesh(geo, mat, list.length)
+    list.forEach((it, i) => {
+      q.setFromEuler(it.r ?? new THREE.Euler())
+      m4.compose(it.p, q, it.s)
+      mesh.setMatrixAt(i, m4)
+    })
+    mesh.instanceMatrix.needsUpdate = true
+    mesh.computeBoundingSphere()
+    return mesh
+  }
+
+  // ── Floor: polished graphite that mirrors the violet horizon ───────────────────────────────
+  const floorMat = keep(new THREE.MeshStandardMaterial({ color: 0x07060b, metalness: 0.9, roughness: 0.34, envMapIntensity: 0.7 }))
+  const floor = new THREE.Mesh(keep(new THREE.PlaneGeometry(5000, 5000)), floorMat)
+  floor.rotation.x = -Math.PI / 2
+  scene.add(floor)
+
+  // ── Chapter 1: monoliths and horizon arcs, receding into haze ─────────────────────────────
+  const monoliths: { p: THREE.Vector3; s: THREE.Vector3; r?: THREE.Euler }[] = []
+  const caps: typeof monoliths = []
+  const count = low ? 46 : 84
+  for (let i = 0; i < count; i++) {
+    const side = i % 2 ? 1 : -1
+    const z = 80 - rand() * 760
+    const near = z > -280
+    const x = side * ((near ? 48 : 40) + Math.pow(rand(), 1.3) * 380)
+    const far = Math.min(1, Math.abs(x) / 400 + Math.max(0, -z - 200) / 600)
+    const h = 34 + rand() * 90 + far * 140
+    const w = 4 + rand() * 11
+    const d = 4 + rand() * 10
+    const ry = (rand() - 0.5) * 0.7
+    monoliths.push({ p: new THREE.Vector3(x, -2, z), s: new THREE.Vector3(w, h, d), r: new THREE.Euler(0, ry, 0) })
+    if (rand() > 0.45) caps.push({ p: new THREE.Vector3(x, h - 2, z), s: new THREE.Vector3(w * 0.62, 4 + rand() * 18, d * 0.62), r: new THREE.Euler(0, ry, 0) })
+  }
+  scene.add(instanced(unitBox, graphite, monoliths), instanced(unitBox, graphite, caps))
+
+  const arcGeo = keep(new THREE.TorusGeometry(330, 7, 4, low ? 96 : 180, Math.PI))
+  const arc = new THREE.Mesh(arcGeo, graphiteDark)
+  arc.position.set(0, -2, -900)
+  scene.add(arc)
+  const arc2 = new THREE.Mesh(keep(new THREE.TorusGeometry(170, 4, 4, low ? 64 : 120, Math.PI)), graphiteDark)
+  arc2.position.set(-330, -2, -640)
+  arc2.rotation.y = 0.75
+  const arc3 = arc2.clone()
+  arc3.position.set(360, -2, -560)
+  arc3.rotation.y = -0.62
+  arc3.scale.setScalar(0.8)
+  scene.add(arc2, arc3)
+
+  // ── Chapter 2: the colonnade (ribbed fins, glowing seams, lintels, plinths) ───────────────
+  const pillars: typeof monoliths = []
+  const seams: typeof monoliths = []
+  const lintels: typeof monoliths = []
+  const plinths: typeof monoliths = []
+  const ROWS = low ? 11 : 15
+  for (let i = 0; i < ROWS; i++) {
+    const z = -34 - i * 13.5
+    const h = 66 + Math.sin(i * 0.9) * 6 + i * 1.1
+    for (const side of [-1, 1]) {
+      const x = side * (17.5 + Math.sin(i * 0.5) * 0.6)
+      pillars.push({ p: new THREE.Vector3(x, 0, z), s: new THREE.Vector3(3.2, h, 9.5) })
+      // fin ribs on the outer face give the slabs their engineered profile
+      pillars.push({ p: new THREE.Vector3(x + side * 2.1, 0, z), s: new THREE.Vector3(1.0, h * 0.94, 5.2) })
+      seams.push({ p: new THREE.Vector3(x - side * 1.68, 1.5, z - 2.4), s: new THREE.Vector3(0.16, h * 0.86, 0.16) })
+      seams.push({ p: new THREE.Vector3(x - side * 1.68, 1.5, z + 2.4), s: new THREE.Vector3(0.16, h * 0.55, 0.16) })
+    }
+    if (i % 2 === 0) lintels.push({ p: new THREE.Vector3(0, h + 1, z), s: new THREE.Vector3(39, 2.6, 4.2) })
+    else lintels.push({ p: new THREE.Vector3(0, h + 9, z), s: new THREE.Vector3(39, 1.2, 2.2) })
+  }
+  plinths.push({ p: new THREE.Vector3(-17.5, 0, -34 - (ROWS - 1) * 6.75), s: new THREE.Vector3(7, 1.4, ROWS * 13.5 + 8) })
+  plinths.push({ p: new THREE.Vector3(17.5, 0, -34 - (ROWS - 1) * 6.75), s: new THREE.Vector3(7, 1.4, ROWS * 13.5 + 8) })
+  scene.add(instanced(unitBox, graphite, pillars), instanced(unitBox, seamMat, seams), instanced(unitBox, graphite, lintels), instanced(unitBox, graphiteDark, plinths))
+
+  // ── Chapter 3: the gateway, its stairs, and three segmented rings ──────────────────────────
+  const gate = new THREE.Group()
+  gate.position.copy(GATE)
+  scene.add(gate)
+  const gateRing = new THREE.Mesh(keep(new THREE.TorusGeometry(GATE_R, 1.9, 4, 160)), gateMetal)
+  gateRing.rotation.z = Math.PI / 4
+  const gateRim = new THREE.Mesh(keep(new THREE.TorusGeometry(GATE_R - 1.55, 0.2, 8, 200)), rimMat)
+  const gateOuter = new THREE.Mesh(keep(new THREE.TorusGeometry(GATE_R + 3.4, 0.7, 4, 160)), gateMetal)
+  gate.add(gateRing, gateRim, gateOuter)
+  // A round, polished dais under the gateway, with a thin lit edge.
+  const dais = new THREE.Mesh(keep(new THREE.CylinderGeometry(40, 41.5, 1.4, 128)), gateMetal)
+  dais.position.set(0, 0.7, GATE.z)
+  const daisEdge = new THREE.Mesh(keep(new THREE.TorusGeometry(40.2, 0.16, 6, 200)), ringStripMat)
+  daisEdge.rotation.x = Math.PI / 2
+  daisEdge.position.set(0, 1.42, GATE.z)
+  scene.add(dais, daisEdge)
+
+  // Membrane: luminous until the very end, then it opens from the centre onto the page behind.
+  const membraneMat = keep(new THREE.ShaderMaterial({
+    blending: THREE.NoBlending,
+    uniforms: { uTime: { value: 0 }, uOpen: { value: 0 }, uHeat: { value: 0 }, uFar: { value: 0 } },
+    vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv; uniform float uTime, uOpen, uHeat, uFar;
+      ${NOISE}
+      void main(){
+        vec2 p = vUv * 2.0 - 1.0; float r = length(p);
+        // A slow vortex: rotate the plane more toward the centre (seamless, no angle wrap).
+        float tw = uTime * 0.1 + (1.0 - r) * 2.4;
+        vec2 q = mat2(cos(tw), -sin(tw), sin(tw), cos(tw)) * p;
+        float sw = fbm(q * 2.1 + vec2(0.0, uTime * 0.04));
+        float sw2 = fbm(q * 4.6 - vec2(uTime * 0.05, 0.0) + 4.0);
+        vec3 deep = vec3(0.10, 0.04, 0.26), vio = vec3(0.50, 0.30, 1.0), core = vec3(1.0, 0.94, 1.0);
+        vec3 col = mix(deep, vio, smoothstep(0.25, 0.85, sw));
+        col += vio * smoothstep(0.55, 0.95, sw2) * 0.35;
+        col = mix(col, core, smoothstep(0.55, 0.0, r) * (0.22 + 0.6 * uHeat));
+        col += vio * pow(r, 7.0) * 1.3;
+        float R = uOpen * 1.18;
+        float alpha = smoothstep(R - 0.22, R, r);
+        col += core * (1.0 - smoothstep(0.0, 0.2, abs(r - R))) * step(0.001, uOpen) * 0.9;
+        // Seen from far away, the membrane is only a glow in the haze.
+        col = mix(col, vec3(0.16, 0.10, 0.34) + vio * 0.25 * (1.0 - r), uFar);
+        gl_FragColor = vec4(col * alpha, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }))
+  const membrane = new THREE.Mesh(keep(new THREE.CircleGeometry(GATE_R - 1.4, 128)), membraneMat)
+  gate.add(membrane)
+
+  type Ring = { group: THREE.Group; mis: THREE.Quaternion; offset: THREE.Vector3; dir: number }
+  const rings: Ring[] = []
+  ;[
+    { r: 36, n: low ? 40 : 60, mis: new THREE.Euler(1.35, 0.6, 0.2), off: new THREE.Vector3(-150, 120, -90), dir: 1 },
+    { r: 50, n: low ? 52 : 80, mis: new THREE.Euler(-1.2, -1.0, 0.9), off: new THREE.Vector3(170, 70, -160), dir: -1 },
+    { r: 67, n: low ? 64 : 104, mis: new THREE.Euler(0.5, 1.45, -0.6), off: new THREE.Vector3(30, 210, -260), dir: 1 },
+  ].forEach(({ r, n, mis, off, dir }) => {
+    const blocks: typeof monoliths = []
+    const strips: typeof monoliths = []
+    const arcLen = (Math.PI * 2 * r) / n
+    for (let i = 0; i < n; i++) {
+      if (i % 9 === 4) continue // engineered gaps: the rings read as assembled segments
+      const th = (i / n) * Math.PI * 2
+      const e = new THREE.Euler(0, 0, th + Math.PI / 2)
+      blocks.push({ p: new THREE.Vector3(Math.cos(th) * r, Math.sin(th) * r, 0), s: new THREE.Vector3(arcLen * 0.94, 1.5, 7.5), r: e })
+      strips.push({ p: new THREE.Vector3(Math.cos(th) * (r - 0.95), Math.sin(th) * (r - 0.95), 3.9), s: new THREE.Vector3(arcLen * 0.9, 0.14, 0.14), r: e })
+    }
+    const group = new THREE.Group()
+    group.add(instanced(centredBox, ringMetal, blocks), instanced(centredBox, ringStripMat, strips))
+    scene.add(group)
+    rings.push({ group, mis: new THREE.Quaternion().setFromEuler(mis), offset: off, dir })
+  })
+
+  // ── Light and atmosphere (additive, no depth writes) ──────────────────────────────────────
+  const additive = (frag: string, uniforms: Record<string, THREE.IUniform>, vert?: string) =>
+    keep(new THREE.ShaderMaterial({
+      uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      vertexShader: vert ?? /* glsl */ `
+        varying vec2 vUv; varying vec3 vW; varying vec3 vN;
+        void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: frag,
+    }))
+
+  // Volumetric spill out of the gateway toward the visitor.
+  const spillMat = additive(/* glsl */ `
+    varying vec2 vUv; varying vec3 vW; varying vec3 vN; uniform float uI;
+    void main(){
+      float f = pow(abs(dot(normalize(vN), normalize(cameraPosition - vW))), 1.6);
+      float a = f * pow(vUv.y, 2.2) * uI;
+      gl_FragColor = vec4(vec3(0.55, 0.38, 1.0) * a, a);
+    }`, { uI: { value: 0.12 } })
+  const spill = new THREE.Mesh(keep(new THREE.CylinderGeometry(GATE_R - 1, 46, 170, 64, 1, true)), spillMat)
+  spill.rotation.x = -Math.PI / 2
+  spill.position.copy(GATE).add(new THREE.Vector3(0, 0, 85))
+  scene.add(spill)
+
+  // Shafts falling between the colonnade's lintels.
+  const shaftMat = additive(/* glsl */ `
+    varying vec2 vUv; varying vec3 vW; varying vec3 vN; uniform float uI;
+    void main(){
+      float f = pow(abs(dot(normalize(vN), normalize(cameraPosition - vW))), 2.0);
+      float a = f * smoothstep(0.0, 0.35, vUv.y) * (0.35 + 0.65 * vUv.y) * uI;
+      gl_FragColor = vec4(vec3(0.62, 0.52, 1.0) * a, a);
+    }`, { uI: { value: 0.07 } })
+  const shaftGeo = keep(new THREE.CylinderGeometry(2.6, 6.5, 110, 24, 1, true))
+  for (let i = 0; i < (low ? 3 : 6); i++) {
+    const sh = new THREE.Mesh(shaftGeo, shaftMat)
+    sh.position.set((i % 2 ? 1 : -1) * (4 + rand() * 7), 52, -60 - i * 30)
+    sh.rotation.z = (i % 2 ? -1 : 1) * 0.12
+    sh.rotation.x = 0.08
+    scene.add(sh)
+  }
+
+  // Ground mist and the gateway's reflection on the polished floor.
+  const mistMat = additive(/* glsl */ `
+    varying vec2 vUv; varying vec3 vW; uniform float uTime;
+    ${NOISE}
+    void main(){
+      float n = fbm(vW.xz * 0.012 + vec2(uTime * 0.012, -uTime * 0.02));
+      float d = length(vW.xz - cameraPosition.xz);
+      float a = smoothstep(0.35, 0.85, n) * smoothstep(520.0, 80.0, d) * smoothstep(4.0, 30.0, d) * 0.11;
+      gl_FragColor = vec4(vec3(0.42, 0.28, 0.78) * a, a);
+    }`, { uTime: { value: 0 } })
+  const mistGeo = keep(new THREE.PlaneGeometry(1600, 1600))
+  for (const y of low ? [2.2] : [1.4, 5.5]) {
+    const mist = new THREE.Mesh(mistGeo, mistMat)
+    mist.rotation.x = -Math.PI / 2
+    mist.position.set(0, y, -300)
+    scene.add(mist)
+  }
+  const reflMat = additive(/* glsl */ `
+    varying vec2 vUv; varying vec3 vW; uniform float uTime, uI;
+    ${NOISE}
+    void main(){
+      float x = abs(vUv.x - 0.5) * 2.0;
+      float along = vUv.y;
+      float rip = 0.75 + 0.25 * noise(vec2(vW.z * 0.08 - uTime * 0.6, vW.x * 0.3));
+      float a = exp(-x * x * 7.0) * pow(along, 1.8) * rip * uI;
+      gl_FragColor = vec4(vec3(0.66, 0.5, 1.0) * a, a);
+    }`, { uTime: { value: 0 }, uI: { value: 0.2 } })
+  const refl = new THREE.Mesh(keep(new THREE.PlaneGeometry(34, 330)), reflMat)
+  refl.rotation.x = -Math.PI / 2
+  refl.position.set(0, 0.06, GATE.z + 165)
+  scene.add(refl)
+  // A faint path of light down the colonnade, leading to the gateway.
+  const pathMat = additive(/* glsl */ `
+    varying vec2 vUv; uniform float uI;
+    void main(){
+      float x = abs(vUv.x - 0.5) * 2.0;
+      float a = (1.0 - smoothstep(0.0, 1.0, x)) * (0.25 + 0.75 * vUv.y) * uI;
+      gl_FragColor = vec4(vec3(0.55, 0.42, 1.0) * a, a);
+    }`, { uI: { value: 0.045 } })
+  const path = new THREE.Mesh(keep(new THREE.PlaneGeometry(3.2, 380)), pathMat)
+  path.rotation.x = -Math.PI / 2
+  path.position.set(0, 0.04, -140)
+  scene.add(path)
+
+  // Sparse drifting dust near the camera's path (a few hundred motes, never a starfield).
+  let dustMat: THREE.ShaderMaterial | null = null
+  if (!low) {
+    const N = tier === 'high' ? 700 : 380
+    const pos = new Float32Array(N * 3)
+    const seed = new Float32Array(N)
+    for (let i = 0; i < N; i++) {
+      pos[i * 3] = (rand() - 0.5) * 110
+      pos[i * 3 + 1] = 1 + rand() * 60
+      pos[i * 3 + 2] = 60 - rand() * 420
+      seed[i] = rand()
+    }
+    const g = keep(new THREE.BufferGeometry())
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1))
+    dustMat = keep(new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uTime: { value: 0 }, uPx: { value: 1 } },
+      vertexShader: /* glsl */ `
+        attribute float aSeed; uniform float uTime, uPx; varying float vA;
+        void main(){
+          vec3 p = position;
+          p.y += sin(uTime * 0.12 + aSeed * 6.283) * 1.6;
+          p.x += cos(uTime * 0.09 + aSeed * 12.0) * 1.2;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = uPx * (0.8 + aSeed * 1.4) * (70.0 / max(-mv.z, 1.0));
+          vA = smoothstep(240.0, 25.0, -mv.z) * smoothstep(1.0, 5.0, -mv.z) * (0.4 + 0.6 * aSeed);
+        }`,
+      fragmentShader: /* glsl */ `
+        varying float vA;
+        void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d) * vA * 0.55; gl_FragColor = vec4(vec3(0.78, 0.66, 1.0) * a, a); }`,
+    }))
+    const dust = new THREE.Points(g, dustMat)
+    dust.frustumCulled = false
+    scene.add(dust)
+  }
+
+  // ── Per-frame state ──────────────────────────────────────────────────────────────────────────
+  const posCurve = new THREE.CatmullRomCurve3(KEY_POS, false, 'centripetal')
+  const tgtCurve = new THREE.CatmullRomCurve3(KEY_TGT, false, 'centripetal')
+  const camPos = new THREE.Vector3()
+  const camTgt = new THREE.Vector3()
+  const aligned = new THREE.Quaternion()
+  const zAxis = new THREE.Vector3(0, 0, 1)
+  let aspect = 1
+
+  const scene3d: DimensionScene = {
+    get dpr() { return dpr },
+    render(j, t) {
+      const k = keyed(j)
+      posCurve.getPoint(k.t, camPos)
+      tgtCurve.getPoint(k.t, camTgt)
+      // A slow, living drift so the resting compositions breathe; it fades out as the camera commits.
+      const life = 1 - smooth(0.62, 0.8, j)
+      camPos.x += Math.sin(t * 0.13) * 0.7 * life
+      camPos.y += Math.sin(t * 0.17 + 1.3) * 0.35 * life
+      camera.position.copy(camPos)
+      camera.lookAt(camTgt)
+      camera.rotateZ(Math.sin(j * Math.PI * 2.2) * 0.035 * (1 - smooth(0.55, 0.72, j)))
+      const baseFov = THREE.MathUtils.lerp(KEY_FOV[k.i], KEY_FOV[k.i + 1], k.u * k.u * (3 - 2 * k.u))
+      const fov = baseFov * (aspect < 1 ? Math.min(1.55, Math.pow(1 / aspect, 0.6)) : 1)
+      if (Math.abs(camera.fov - fov) > 0.01) {
+        camera.fov = fov
+        camera.updateProjectionMatrix()
+      }
+      sky.position.copy(camPos)
+
+      // The rings swing out of their scattered orbits and lock around the gateway.
+      const align = smooth(0.34, 0.6, j)
+      rings.forEach((ring, i) => {
+        aligned.setFromAxisAngle(zAxis, t * 0.035 * ring.dir + i * 0.4)
+        ring.group.quaternion.copy(ring.mis).slerp(aligned, align)
+        v.copy(ring.offset).multiplyScalar(1 - align)
+        ring.group.position.copy(GATE).add(v)
+      })
+      gateRing.rotation.y = Math.sin(t * 0.2) * 0.02
+
+      const heat = smooth(0.86, 0.97, j)
+      membraneMat.uniforms.uTime.value = t
+      membraneMat.uniforms.uHeat.value = Math.min(1, heat)
+      membraneMat.uniforms.uOpen.value = smooth(0.95, 0.995, j)
+      membraneMat.uniforms.uFar.value = 0.85 * smooth(150, 330, camPos.distanceTo(GATE))
+      gateLight.intensity = 3200 + 4200 * smooth(0.35, 0.62, j)
+      spillMat.uniforms.uI.value = 0.07 + 0.11 * smooth(0.45, 0.66, j)
+      reflMat.uniforms.uI.value = 0.14 + 0.2 * smooth(0.4, 0.62, j)
+      reflMat.uniforms.uTime.value = t
+      mistMat.uniforms.uTime.value = t
+      skyMat.uniforms.uTime.value = t
+      if (dustMat) {
+        dustMat.uniforms.uTime.value = t
+        dustMat.uniforms.uPx.value = dpr
+      }
+      renderer.render(scene, camera)
+    },
+    resize(w, h) {
+      aspect = w / Math.max(1, h)
+      camera.aspect = aspect
+      camera.updateProjectionMatrix()
+      renderer.setSize(w, h, false)
+    },
+    setDpr(next) {
+      dpr = Math.max(0.6, Math.min(next, maxDpr))
+      renderer.setPixelRatio(dpr)
+    },
+    dispose() {
+      disposables.forEach((d) => d.dispose())
+      scene.traverse((o) => {
+        if (o instanceof THREE.InstancedMesh) o.dispose()
+      })
+      renderer.dispose()
+    },
+  }
+  return scene3d
+}

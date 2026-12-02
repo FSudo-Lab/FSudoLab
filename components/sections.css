@@ -1,0 +1,49 @@
+/* WEB-02: restored and reworked sections (About FSudoLab, What we offer, Showcase film). */
+
+/* ---------- Showcase film: a true 16:9 frame that fits the screen, never cropped ---------- */
+.showcase { --frame-w: min(100%, calc((100svh - 15rem) * 16 / 9), 1280px); }
+.showcase-frame {
+  width: var(--frame-w);
+  aspect-ratio: 16 / 9;
+  border-radius: 1.25rem;
+  box-shadow: 0 40px 120px -40px rgba(120, 70, 230, .55), 0 0 0 1px rgba(255, 255, 255, .08);
+}
+.showcase.is-pinned .showcase-frame {
+  transform: scale(calc(.78 + .22 * var(--grow, 0)));
+  border-radius: calc(1.25rem + (1 - var(--grow, 0)) * 1.5rem);
+  will-change: transform;
+}
+.showcase.is-pinned .showcase-head { opacity: calc(.25 + .75 * var(--grow, 0)); transform: translateY(calc((1 - var(--grow, 0)) * 18px)); }
+@media (max-width: 639px) { .showcase { --frame-w: 100%; } .showcase-frame { border-radius: .9rem; } }
+.showcase-play { background: linear-gradient(to top, rgba(8, 6, 20, .55), transparent 55%); cursor: pointer; }
+.showcase-play-pill {
+  color: #1b1636; background: rgba(250, 247, 255, .94);
+  box-shadow: 0 18px 50px -18px rgba(0, 0, 0, .6);
+  transition: transform .25s cubic-bezier(.2, .8, .2, 1), background-color .25s ease;
+}
+.showcase-play:hover .showcase-play-pill { transform: translateY(-2px) scale(1.03); background: #fff; }
+.showcase-play:active .showcase-play-pill { transform: scale(.97); }
+.showcase-play:focus-visible { outline: none; }
+.showcase-play:focus-visible .showcase-play-pill { outline: 2px solid #e2d2ff; outline-offset: 4px; }
+.showcase-play-icon { width: 11px; height: 13px; background: #6a35d9; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+
+/* ---------- What we offer: one numbered index ---------- */
+.offer-row { position: relative; }
+.offer-row::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px;
+  background: linear-gradient(90deg, #e782f5, #8b5cf6 60%, transparent);
+  transform: scaleX(0); transform-origin: left; transition: transform .7s cubic-bezier(.22, 1, .36, 1);
+}
+.offer-row:hover::after { transform: scaleX(1); }
+.offer-name { transition: transform .5s cubic-bezier(.22, 1, .36, 1), color .3s ease; }
+.offer-row:hover .offer-name { transform: translateX(6px); color: #f6e6ff; }
+
+/* ---------- About ---------- */
+.about-btn:hover { transform: translateY(-1px); }
+.about-btn:active { transform: scale(.97); }
+.about-mail { background: linear-gradient(currentColor, currentColor) 0 calc(100% - 10px) / 0 1px no-repeat; transition: background-size .35s ease; }
+.about-mail:hover, .about-mail:focus-visible { background-size: 100% 1px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .offer-row::after, .offer-name, .showcase-play-pill, .about-btn, .about-mail { transition: none; }
+}

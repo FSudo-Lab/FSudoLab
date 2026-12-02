@@ -1,0 +1,177 @@
+/* FSudoLab — Beyond Dimensions (components/dimension/dimension-intro.tsx) */
+
+.dim {
+  --dim-ink: #f4eeff;
+  --dim-soft: rgba(236, 226, 255, .72);
+  --dim-violet: #b48cff;
+  --dim-magenta: #e782f5;
+  --dim-night: #0b0912;
+  --dim-scroll: 300svh;
+  position: relative;
+  z-index: 3;
+  height: calc(100svh + var(--dim-scroll));
+  /* The last screen overlaps the hero: the website rises behind the gateway, then takes over. */
+  margin-bottom: -100svh;
+  pointer-events: none;
+  color: var(--dim-ink);
+}
+@media (max-width: 767px) { .dim { --dim-scroll: 260svh; } }
+
+.dim-stage {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: hidden;
+  isolation: isolate;
+  pointer-events: auto;
+}
+
+/* CSS backdrop: the first paint before WebGL is ready, and the whole world when WebGL is unavailable. */
+.dim-backdrop {
+  position: absolute; inset: 0; z-index: 0;
+  background:
+    radial-gradient(60% 34% at 50% 62%, rgba(150, 105, 255, .34), transparent 70%),
+    linear-gradient(180deg, #08070d 0%, #120d22 46%, #2c1c52 61%, #120d1c 64%, #07060b 100%);
+  transition: opacity .9s ease;
+}
+.dim-backdrop::before, .dim-backdrop::after {
+  content: ''; position: absolute; bottom: 36%; height: 44%; width: 40%;
+  background:
+    linear-gradient(90deg, transparent 0 6%, #0f0c18 6% 9%, transparent 9% 21%, #120e1d 21% 25%, transparent 25% 44%, #0d0b15 44% 46%, transparent 46% 70%, #110d1b 70% 74%, transparent 74%);
+  opacity: .9;
+}
+.dim-backdrop::before { left: 0; }
+.dim-backdrop::after { right: 0; transform: scaleX(-1); }
+.dim[data-gl='on'] .dim-backdrop { opacity: 0; }
+
+.dim-canvas { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .9s ease; }
+.dim[data-gl='on'] .dim-canvas { opacity: 1; }
+
+.dim-vignette {
+  position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background:
+    linear-gradient(to top, rgba(6, 4, 14, .62), rgba(6, 4, 14, .18) 32%, transparent 48%),
+    radial-gradient(120% 90% at 50% 55%, transparent 55%, rgba(5, 4, 10, .55) 100%);
+  opacity: calc(1 - var(--dim-p, 0) * 1.1);
+}
+.dim-grain {
+  position: absolute; inset: -50%; z-index: 2; pointer-events: none; opacity: .06; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+.dim-bloom {
+  position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 0;
+  background: radial-gradient(48% 48% at 50% 50%, rgba(248, 240, 255, .55), rgba(180, 140, 255, .22) 45%, transparent 75%);
+  mix-blend-mode: screen;
+}
+
+/* ---------- Copy ---------- */
+.dim-copy {
+  position: absolute; z-index: 4; left: clamp(24px, 7vw, 120px); right: clamp(24px, 7vw, 120px);
+  bottom: clamp(108px, 17svh, 190px); max-width: 44rem; pointer-events: none;
+  text-shadow: 0 2px 30px rgba(8, 5, 20, .65);
+}
+.dim-ch2 { left: auto; text-align: right; }
+.dim-ch3 { left: 50%; right: auto; width: min(92vw, 60rem); max-width: none; translate: -50% 0; text-align: center; bottom: clamp(96px, 12svh, 140px); }
+.dim-ch3 .dim-eyebrow { text-shadow: 0 1px 14px rgba(8, 5, 20, .9); }
+.dim[data-ready='true'] .dim-ch2, .dim[data-ready='true'] .dim-ch3 { visibility: hidden; }
+.dim[data-mode='motion']:not([data-ready='true']) .dim-ch2,
+.dim[data-mode='motion']:not([data-ready='true']) .dim-ch3,
+.dim[data-mode='pending'] .dim-ch2,
+.dim[data-mode='pending'] .dim-ch3 { visibility: hidden; }
+
+.dim-eyebrow {
+  margin: 0 0 18px; font-size: 11px; font-weight: 600; letter-spacing: .26em; text-transform: uppercase;
+  color: var(--dim-magenta);
+}
+.dim-n { font-variant-numeric: tabular-nums; color: rgba(236, 226, 255, .55); margin-right: .9em; letter-spacing: .12em; }
+.dim-title {
+  margin: 0; font-weight: 600; font-size: clamp(2rem, 4.6vw, 4.2rem); line-height: 1.02; letter-spacing: -0.045em;
+  color: var(--dim-ink); text-wrap: balance;
+}
+.dim-title-xl { font-size: clamp(2.6rem, 7.2vw, 6.6rem); letter-spacing: -0.055em; }
+.dim-title em {
+  font-style: normal;
+  background: linear-gradient(95deg, #d9c3ff 0%, var(--dim-violet) 40%, var(--dim-magenta) 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.dim-ch1 .dim-title, .dim-ch1 .dim-eyebrow { animation: dim-rise 1.4s cubic-bezier(.2, .7, .2, 1) both; }
+.dim-ch1 .dim-eyebrow { animation-delay: .5s; }
+.dim-ch1 .dim-title { animation-delay: .7s; }
+@keyframes dim-rise { from { opacity: 0; transform: translateY(26px); filter: blur(6px); } }
+
+.dim-enter-wrap { position: absolute; z-index: 6; right: clamp(16px, 3vw, 40px); bottom: clamp(18px, 3.4svh, 36px); }
+.dim[data-mode='motion'] .dim-enter, .dim[data-mode='pending'] .dim-enter { visibility: hidden; opacity: 0; }
+.dim-enter, .dim-skip, .dim-play {
+  display: inline-flex; align-items: center; gap: .6em; min-height: 44px; border-radius: 999px;
+  font-size: 13px; font-weight: 600; letter-spacing: .02em; color: var(--dim-ink); cursor: pointer;
+  border: 1px solid rgba(214, 196, 255, .28); background: rgba(22, 16, 42, .42);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3);
+  transition: background-color .25s ease, border-color .25s ease, transform .2s ease;
+}
+.dim-enter { padding: 0 22px; background: rgba(244, 238, 255, .92); color: #1b1636; border-color: transparent; }
+.dim-enter:hover { background: #fff; }
+.dim-skip, .dim-play { padding: 0 18px; }
+.dim-skip:hover, .dim-play:hover { background: rgba(48, 34, 92, .6); border-color: rgba(214, 196, 255, .5); }
+.dim-enter:active, .dim-skip:active, .dim-play:active { transform: scale(.97); }
+.dim :focus-visible { outline: 2px solid #e2d2ff; outline-offset: 3px; }
+
+.dim-chrome { position: absolute; z-index: 6; top: max(20px, env(safe-area-inset-top)); right: clamp(16px, 3vw, 40px); }
+
+.dim-cue {
+  position: absolute; z-index: 4; right: clamp(24px, 3vw, 40px); bottom: clamp(28px, 4svh, 44px); margin: 0;
+  display: flex; align-items: center; gap: 12px; font-size: 11px; font-weight: 600; letter-spacing: .24em; text-transform: uppercase; color: var(--dim-soft);
+}
+.dim-cue span { display: block; width: 1px; height: 38px; background: linear-gradient(transparent, #e8dcff); animation: dim-cue 2.4s ease-in-out infinite; transform-origin: top; }
+@keyframes dim-cue { 0% { transform: scaleY(0); } 50% { transform: scaleY(1); } 100% { transform: scaleY(1); opacity: 0; } }
+
+/* ---------- Rail: Play + chapters + progress ---------- */
+.dim-rail {
+  position: absolute; z-index: 6; left: clamp(16px, 3vw, 40px); bottom: clamp(18px, 3.4svh, 36px);
+  display: flex; flex-direction: column; gap: 16px; width: min(560px, calc(100vw - 32px));
+}
+.dim-play-icon { width: 10px; height: 12px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.dim-play-icon[data-on='true'] { clip-path: none; width: 10px; background: linear-gradient(90deg, currentColor 0 35%, transparent 35% 65%, currentColor 65%); }
+.dim-play { align-self: flex-start; }
+.dim-rail ol { display: flex; gap: 22px; margin: 0; padding: 0; list-style: none; }
+.dim-rail li { display: flex; align-items: baseline; font-size: 12px; font-weight: 500; color: rgba(236, 226, 255, .5); transition: color .4s ease; }
+.dim-rail li[aria-current] { color: var(--dim-ink); }
+.dim-progress { position: relative; height: 1px; background: rgba(236, 226, 255, .18); }
+.dim-progress span { position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--dim-p, 0)); background: linear-gradient(90deg, var(--dim-violet), var(--dim-magenta)); }
+
+@media (max-width: 767px) {
+  .dim-copy { bottom: 150px; }
+  .dim-ch2 { left: 24px; text-align: left; }
+  .dim-ch3 { bottom: 160px; }
+  .dim-rail li .dim-rail-label { display: none; }
+  .dim-rail li[aria-current] .dim-rail-label { display: inline; }
+  .dim-rail ol { gap: 14px; }
+  .dim-cue { display: none; }
+  .dim-enter-wrap { right: 16px; bottom: 74px; }
+}
+
+/* ---------- The website stays out of the way while the visitor is in the dimension ---------- */
+html[data-dimension='on'] .site-nav,
+html[data-dimension='on'] .chapter-rail,
+html[data-dimension='on'] .chapter-progress {
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity .45s ease, visibility 0s linear .45s;
+}
+html[data-dimension='off'] .site-nav,
+html[data-dimension='off'] .chapter-progress {
+  transition: opacity .6s ease .1s, visibility 0s;
+}
+
+/* ---------- Reduced motion: one still composition at the gateway ---------- */
+.dim[data-mode='still'] { height: 100svh; margin-bottom: 0; }
+.dim[data-mode='still'] .dim-stage { position: relative; }
+.dim[data-mode='still'] .dim-ch1,
+.dim[data-mode='still'] .dim-ch2,
+.dim[data-mode='still'] .dim-cue,
+.dim[data-mode='still'] .dim-play,
+.dim[data-mode='still'] .dim-progress,
+.dim[data-mode='still'] .dim-rail { display: none; }
+.dim[data-mode='still'] .dim-ch3 { visibility: visible; }
+@media (prefers-reduced-motion: reduce) {
+  .dim-ch1 .dim-title, .dim-ch1 .dim-eyebrow, .dim-cue span { animation: none; }
+  .dim-canvas, .dim-backdrop { transition: none; }
+}

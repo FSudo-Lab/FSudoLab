@@ -18,7 +18,8 @@ const outQuart = (t: number) => 1 - Math.pow(1 - t, 4)
 
 /** Page offset that puts this section where a normal link would (respects scroll-margin). */
 function targetTop(id: string): number | null {
-  if (id === 'top') return 0
+  // #top is the hero; the cinematic intro (WEB-02) sits above it, so it is no longer at 0.
+  if (id === 'top' && !document.getElementById('top')) return 0
   const el = document.getElementById(id)
   if (!el) return null
   const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0

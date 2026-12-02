@@ -3,11 +3,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { story } from '@/lib/story-content'
 
-// The team film, given its own scene (like the full-screen chapter films on thefinestpour.com):
-// the section holds still while the video grows from a rounded window in the middle into a
-// full-bleed frame, then a short caption settles in bottom-left. It plays muted by itself while
-// on screen (sound and play/pause buttons in the corner) and pauses when you scroll away.
-// Reduced motion: no growing, just the full-width video.
+// The showcase film, given its own scene (WEB-02). The section holds still while a true 16:9 frame
+// grows from a rounded window to its full size (the team's scene idea, kept), then waits on its poster.
+// Nothing downloads and nothing plays until the visitor presses Play: then it plays with its own
+// soundtrack and native controls, and it pauses when scrolled away. Reduced motion: no growing.
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 const ease = (t: number) => t * t * (3 - 2 * t)
@@ -17,9 +16,7 @@ export function VideoSection() {
   const sectionRef = useRef<HTMLElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const [pinned, setPinned] = useState(true)
-  const [muted, setMuted] = useState(true)
-  const [playing, setPlaying] = useState(false)
-  const userPaused = useRef(false)
+  const [started, setStarted] = useState(false)
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -39,11 +36,10 @@ export function VideoSection() {
       frame = 0
       const r = sec.getBoundingClientRect()
       const span = Math.max(1, r.height - window.innerHeight)
-      const target = clamp01(-r.top / span)
+      const target = clamp01((window.innerHeight * 0.35 - r.top) / (span + window.innerHeight * 0.35))
       shown = shown < 0 ? target : shown + (target - shown) * 0.18
       if (Math.abs(target - shown) < 0.0005) shown = target
-      sec.style.setProperty('--grow', ease(clamp01(shown / 0.55)).toFixed(4))
-      sec.style.setProperty('--cap', ease(clamp01((shown - 0.5) / 0.25)).toFixed(4))
+      sec.style.setProperty('--grow', ease(clamp01(shown / 0.6)).toFixed(4))
       if (shown !== target) frame = requestAnimationFrame(update)
     }
     const req = () => { if (!frame) frame = requestAnimationFrame(update) }
@@ -60,44 +56,24 @@ export function VideoSection() {
     }
   }, [pinned])
 
-  // Play while on screen, pause when away (unless the visitor paused it themselves).
+  // Courtesy: pause when the film leaves the screen (never auto-plays).
   useEffect(() => {
-    const sec = sectionRef.current
     const vid = videoRef.current
-    if (!sec || !vid) return
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (e?.isIntersecting && e.intersectionRatio > 0.25) {
-          if (!userPaused.current) vid.play().then(() => setPlaying(true)).catch(() => setPlaying(false))
-        } else {
-          vid.pause()
-          setPlaying(false)
-        }
-      },
-      { threshold: [0, 0.25, 0.5] },
-    )
-    io.observe(sec)
+    if (!vid) return
+    const io = new IntersectionObserver(([e]) => {
+      if (!e?.isIntersecting && !vid.paused && document.pictureInPictureElement !== vid) vid.pause()
+    })
+    io.observe(vid)
     return () => io.disconnect()
   }, [])
 
-  const togglePlay = () => {
+  const play = async () => {
     const vid = videoRef.current
     if (!vid) return
-    if (vid.paused) {
-      userPaused.current = false
-      vid.play().then(() => setPlaying(true)).catch(() => {})
-    } else {
-      userPaused.current = true
-      vid.pause()
-      setPlaying(false)
-    }
-  }
-  const toggleSound = () => {
-    const vid = videoRef.current
-    if (!vid) return
-    vid.muted = !vid.muted
-    setMuted(vid.muted)
-    if (!vid.muted && vid.paused) vid.play().then(() => setPlaying(true)).catch(() => {})
+    setStarted(true)
+    vid.muted = false
+    vid.focus() // before the await: the Play button unmounts and focus must not fall to <body>
+    try { await vid.play() } catch { /* the native controls stay available */ }
   }
 
   return (
@@ -106,48 +82,43 @@ export function VideoSection() {
       id="film"
       data-bg={v.bg}
       data-theme="dark"
-      className={`film relative z-[2] ${pinned ? 'is-pinned h-[220vh]' : 'px-6 py-20'}`}
+      aria-labelledby="film-title"
+      className={`showcase relative z-[2] text-white ${pinned ? 'is-pinned h-[190svh]' : 'px-6 py-24'}`}
     >
-      <div className={pinned ? 'sticky top-0 flex h-svh items-center justify-center overflow-hidden' : 'mx-auto max-w-7xl'}>
-        <div className="film-frame relative overflow-hidden bg-black">
+      <div className={pinned ? 'sticky top-0 flex h-svh flex-col items-center justify-center overflow-hidden px-5 pb-6 pt-[calc(env(safe-area-inset-top)+6.5rem)] sm:px-8' : 'mx-auto max-w-7xl'}>
+        <div className="showcase-head mb-6 flex w-full max-w-[min(100%,var(--frame-w))] flex-col gap-2 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#e782f5]">{v.chapter}</p>
+            <h2 id="film-title" className="mt-3 text-3xl font-semibold leading-[1.02] tracking-[-0.045em] sm:text-5xl">{v.title}</h2>
+          </div>
+          <p className="text-sm text-white/60 sm:text-right">{v.duration} · with sound</p>
+        </div>
+        <div className="showcase-frame relative overflow-hidden bg-black">
           <video
             ref={videoRef}
-            muted
-            loop
+            poster={v.poster}
+            preload="none"
             playsInline
-            preload="metadata"
+            tabIndex={-1}
+            controls={started}
             controlsList="nodownload noremoteplayback"
-            disablePictureInPicture
-            className="size-full object-cover"
+            width={1920}
+            height={1080}
+            className="size-full object-contain"
             aria-label={v.label}
+            onPlay={() => setStarted(true)}
           >
             <source src={v.src} type="video/mp4" />
+            Your browser does not support embedded video. <a href={v.src}>Open the showcase film</a>.
           </video>
-          {/* soft shade so the caption reads over any frame */}
-          <div aria-hidden className="film-shade pointer-events-none absolute inset-0" />
-
-          <div className="film-caption absolute bottom-0 left-0 max-w-xl p-6 text-white sm:p-10 lg:p-14">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#e782f5]">{v.chapter}</p>
-            <p className="mt-3 text-3xl font-semibold leading-tight tracking-[-0.04em] sm:text-5xl">{v.title}</p>
-            <p className="mt-3 max-w-md text-base leading-7 text-white/75 sm:text-lg">{v.body}</p>
-          </div>
-
-          <div className="film-controls absolute bottom-6 right-6 flex gap-2 sm:bottom-10 sm:right-10">
-            <button type="button" onClick={togglePlay} aria-label={playing ? 'Pause video' : 'Play video'} className="lg-chip grid size-11 place-items-center rounded-full text-white">
-              {playing ? (
-                <svg viewBox="0 0 24 24" className="size-4" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
-              ) : (
-                <svg viewBox="0 0 24 24" className="size-4" fill="currentColor"><path d="M8 5.5v13l11-6.5z" /></svg>
-              )}
+          {!started && (
+            <button type="button" onClick={play} className="showcase-play absolute inset-0 flex items-end justify-start p-5 text-left sm:p-8 lg:p-10" aria-label={`Play the showcase film (${v.duration}, with sound)`}>
+              <span className="showcase-play-pill inline-flex min-h-12 items-center gap-3 rounded-full px-5 text-sm font-semibold sm:min-h-14 sm:px-7 sm:text-base">
+                <span className="showcase-play-icon" aria-hidden="true" />
+                Play the film
+              </span>
             </button>
-            <button type="button" onClick={toggleSound} aria-label={muted ? 'Turn sound on' : 'Turn sound off'} className="lg-chip flex h-11 items-center gap-2 rounded-full px-4 text-xs font-semibold uppercase tracking-[0.14em] text-white">
-              <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8">
-                <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" stroke="none" />
-                {muted ? <path d="M17 9l4 6M21 9l-4 6" /> : <path d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12" />}
-              </svg>
-              {muted ? 'Sound on' : 'Sound off'}
-            </button>
-          </div>
+          )}
         </div>
       </div>
     </section>

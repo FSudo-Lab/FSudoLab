@@ -45,8 +45,28 @@ export const story = {
     linkLabel: 'View case study',
     bg: '#fbfafc',
   },
-  // "What we offer" — shown right after Selected work. Each service has an example of what you get.
+  // About FSudoLab (WEB-02, restored from the main-branch About section). Sources, all existing copy:
+  // title/kind = "digital innovation studio" + "ambitious teams" (main hero/About); body = main hero lead;
+  // facts = ourStory, main About paragraph, the method steps + hero body, the main About point of view.
+  about: {
+    chapter: 'About FSudoLab',
+    title: 'A digital innovation studio for',
+    accent: 'ambitious teams.',
+    body: 'We partner with ambitious teams to turn complex challenges into clear, useful, and beautifully engineered digital experiences.',
+    kind: 'Digital innovation studio',
+    facts: [
+      { term: 'Who we are', detail: 'Strategists, designers and engineers who start with a hunch, shape it together with you, and build it to last.' },
+      { term: 'Who we work with', detail: 'Teams ready to turn ambitious ideas into useful, lasting products.' },
+      { term: 'How we work', detail: 'Discover, design and deliver: from the first sketch to the working release.' },
+      { term: 'What we believe', detail: 'The best digital work is not made to fit everyone. It is engineered to fit you.' },
+    ],
+    primary: 'See what we offer',
+    secondary: 'Start a project',
+    bg: '#fbfafc',
+  },
+  // "What we offer" — shown right after About. Each service has an example of what you get.
   services: {
+    eyebrow: 'Services',
     chapter: 'What we offer',
     title: 'From first idea to',
     accent: 'lasting product.',
@@ -75,13 +95,17 @@ export const story = {
       },
     ],
   },
-  // The team film: its own full-screen scene right before "Meet our team".
+  // The showcase film (WEB-02): the official 1080p film, played only when the visitor asks, with sound.
+  // Title from the film's own captions. (The previous team clip, /video/fsudolab_team.MP4, is kept in
+  // /public but no longer used anywhere.)
   film: {
-    chapter: 'The people behind it',
-    title: 'This is FSudoLab.',
-    body: 'A small team that turns rough ideas into products people use.',
-    label: 'The FSudoLab team',
-    src: '/video/fsudolab_team.MP4',
+    chapter: 'Showcase film',
+    title: 'Ideas, turned into real, working software.',
+    label: 'FSudoLab showcase film',
+    src: '/video/fsudolab-showcase-1080p.mp4',
+    poster: '/video/fsudolab-showcase-poster-1920.webp',
+    duration: '1 min 02 s',
+    durationIso: 'PT1M2S',
     bg: '#0f1230',
   },
   // "Meet our team": one card per member.
