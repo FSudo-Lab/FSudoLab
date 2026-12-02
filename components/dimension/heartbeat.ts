@@ -1,13 +1,20 @@
-// The Awakening's heartbeat (WEB-04): one timing source shared by the CSS pulse, the eye shader and the
-// optional Web Audio heartbeat, so picture and sound always beat together.
+// The Awakening's heartbeat (WEB-04, tempo refined in WEB-05): one timing source shared by the CSS pulse,
+// the eye shader and the optional Web Audio heartbeat, so picture and sound always beat together.
 //
-// 62 BPM, a natural double beat ("lub-dub", 0.29 s apart, the second softer). Brightness rises over ~60 ms and
-// falls over ~240 ms: a soft swell, never a flash (about one beat per second, low contrast).
+// Natural double beat ("lub-dub", the second softer). Default 66 BPM: a calm resting pulse with a little
+// more cinematic drive than the first 62. `?dimbpm=62|75` (or any 55–80) compares tempos in review.
+// Brightness rises over ~60 ms and falls over ~240 ms: a soft swell, never a flash.
 
-export const BPM = 62
-export const PERIOD = 60 / BPM
-export const DUB_DELAY = 0.29
+export let BPM = 66
+export let PERIOD = 60 / BPM
+export const DUB_DELAY = 0.28
 export const DUB_LEVEL = 0.62
+
+export function setBpm(bpm: number) {
+  if (!Number.isFinite(bpm)) return
+  BPM = Math.min(80, Math.max(55, bpm))
+  PERIOD = 60 / BPM
+}
 
 const env = (x: number) => (x < 0 ? 0 : (1 - Math.exp(-x / 0.06)) * Math.exp(-x / 0.24) / 0.53)
 

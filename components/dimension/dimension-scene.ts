@@ -21,6 +21,9 @@
 import * as THREE from 'three'
 import { buildLogoShards } from './logo-geometry'
 
+/** WEB-05 palette (references, refined in the render): violet = energy, graphite = architecture, champagne = warm light. */
+export const PALETTE = { obsidian: '#0B0912', graphite: '#21182F', violet: '#7136D0', lavender: '#B49AF4', champagne: '#E8BC7C', ivory: '#F4EFFA' } as const
+
 export type DimensionTier = 'high' | 'mid' | 'low'
 export type DimensionScene = {
   /** j: journey 0..1 · t: clock seconds · aw: awakening 0..1 (0 dark pulse, 1 in the world) · beat: heartbeat 0..1 */
@@ -28,6 +31,10 @@ export type DimensionScene = {
   resize(w: number, h: number): void
   setDpr(dpr: number): void
   readonly dpr: number
+  /** sound-relevant events since the last call (lamp ignitions, shard arrivals, handoff) */
+  drainEvents(): { id: string; dir: 1 | -1; pan?: number; i?: number }[]
+  /** sRGB 0..1 average colour of the hero blob region the immersion hands off to */
+  setImmerseColor(r: number, g: number, b: number): void
   dispose(): void
 }
 
@@ -60,14 +67,14 @@ const NOISE = /* glsl */ `
 `
 
 // ── Camera path: keys in journey time ───────────────────────────────────────────────────────
-const KEY_J = [0, 0.16, 0.33, 0.47, 0.62, 0.8, 0.95, 1]
+const KEY_J = [0, 0.16, 0.33, 0.47, 0.62, 0.78, 0.87, 1]
 const KEY_POS = [
-  [0, 5.2, 46], [2.5, 7.5, 6], [0, 12, -72], [-3.5, 18, -158], [0, 24, -222], [0, 25.6, -296], [0, 26, -330], [0, 26, -339.3],
+  [0, 5.2, 46], [2.5, 7.5, 6], [0, 12, -72], [-3.5, 18, -158], [0, 24, -222], [0, 25.4, -300], [0, 26, -337.6], [0, 26, -338.8],
 ].map(([x, y, z]) => new THREE.Vector3(x, y, z))
 const KEY_TGT = [
-  [0, 17, -170], [-2, 22, -160], [0, 40, -230], [1, 30, -300], [0, 8, -340], [0, 22, -345], [0, 26, -360], [0, 26, -390],
+  [0, 17, -170], [-2, 22, -160], [0, 40, -230], [1, 30, -300], [0, 8, -340], [0, 25, -345], [0, 26, -380], [0, 26, -400],
 ].map(([x, y, z]) => new THREE.Vector3(x, y, z))
-const KEY_FOV = [48, 52, 60, 55, 46, 50, 56, 62]
+const KEY_FOV = [48, 52, 60, 55, 46, 50, 58, 62]
 
 function keyed(j: number) {
   const n = KEY_J.length
@@ -159,15 +166,15 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
   scene.add(sky)
 
   // ── Lights ──────────────────────────────────────────────────────────────────────────────────
-  scene.add(new THREE.HemisphereLight(0x3b2b6e, 0x050408, 0.55))
+  scene.add(new THREE.HemisphereLight(0x2c2142, 0x050408, 0.5))
   const rim = new THREE.DirectionalLight(0x9a73ff, 2.4)
   rim.position.set(30, 70, -460)
   rim.target.position.set(0, 0, 0)
   scene.add(rim, rim.target)
-  const top = new THREE.DirectionalLight(0xc3b0ff, 0.55)
+  const top = new THREE.DirectionalLight(0xe8bc7c, 0.8) // champagne key: warm edges against the violet energy
   top.position.set(-40, 200, -60)
   scene.add(top)
-  const fill = new THREE.DirectionalLight(0x5763ff, 0.28)
+  const fill = new THREE.DirectionalLight(0x8f7ad6, 0.22)
   fill.position.set(-60, 20, 120)
   scene.add(fill)
   const gateLight = new THREE.PointLight(0xb08cff, 5200, 0, 1.75)
@@ -175,11 +182,12 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
   scene.add(gateLight)
 
   // ── Materials ───────────────────────────────────────────────────────────────────────────────
-  const graphite = keep(new THREE.MeshStandardMaterial({ color: 0x17141f, metalness: 0.62, roughness: 0.42, envMapIntensity: 0.85 }))
-  const graphiteDark = keep(new THREE.MeshStandardMaterial({ color: 0x100e16, metalness: 0.5, roughness: 0.55, envMapIntensity: 0.6 }))
+  const graphite = keep(new THREE.MeshStandardMaterial({ color: 0x1d1825, metalness: 0.58, roughness: 0.36, envMapIntensity: 0.8 }))
+  const graphiteDark = keep(new THREE.MeshStandardMaterial({ color: 0x0f0c14, metalness: 0.5, roughness: 0.5, envMapIntensity: 0.6 }))
   const ringMetal = keep(new THREE.MeshStandardMaterial({ color: 0x1d1829, metalness: 0.78, roughness: 0.32, envMapIntensity: 1.0 }))
-  const gateMetal = keep(new THREE.MeshStandardMaterial({ color: 0x2b2342, metalness: 0.85, roughness: 0.24, envMapIntensity: 1.2 }))
-  const seamMat = keep(new THREE.MeshBasicMaterial({ color: 0x6f49d8, toneMapped: false }))
+  const gateMetal = keep(new THREE.MeshStandardMaterial({ color: 0x2c2536, metalness: 0.9, roughness: 0.2, envMapIntensity: 1.3 }))
+  const seamMat = keep(new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })) // lamp strips: per-instance colour
+  const champMat = keep(new THREE.MeshBasicMaterial({ color: 0xe8bc7c, toneMapped: false }))
   const ringStripMat = keep(new THREE.MeshBasicMaterial({ color: 0xb595ff, toneMapped: false }))
   const rimMat = keep(new THREE.MeshBasicMaterial({ color: 0xeee2ff, toneMapped: false, fog: false }))
 
@@ -202,7 +210,7 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
   }
 
   // ── Floor: polished graphite that mirrors the violet horizon ───────────────────────────────
-  const floorMat = keep(new THREE.MeshStandardMaterial({ color: 0x07060b, metalness: 0.9, roughness: 0.34, envMapIntensity: 0.7 }))
+  const floorMat = keep(new THREE.MeshStandardMaterial({ color: 0x0b0912, metalness: 0.9, roughness: 0.28, envMapIntensity: 0.75 }))
   const floor = new THREE.Mesh(keep(new THREE.PlaneGeometry(5000, 5000)), floorMat)
   floor.rotation.x = -Math.PI / 2
   scene.add(floor)
@@ -245,23 +253,54 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
   const lintels: typeof monoliths = []
   const plinths: typeof monoliths = []
   const ROWS = low ? 11 : 15
+  const rowZ: number[] = []
   for (let i = 0; i < ROWS; i++) {
     const z = -34 - i * 13.5
+    rowZ.push(z)
     const h = 66 + Math.sin(i * 0.9) * 6 + i * 1.1
     for (const side of [-1, 1]) {
       const x = side * (17.5 + Math.sin(i * 0.5) * 0.6)
       pillars.push({ p: new THREE.Vector3(x, 0, z), s: new THREE.Vector3(3.2, h, 9.5) })
       // fin ribs on the outer face give the slabs their engineered profile
       pillars.push({ p: new THREE.Vector3(x + side * 2.1, 0, z), s: new THREE.Vector3(1.0, h * 0.94, 5.2) })
-      seams.push({ p: new THREE.Vector3(x - side * 1.68, 1.5, z - 2.4), s: new THREE.Vector3(0.16, h * 0.86, 0.16) })
-      seams.push({ p: new THREE.Vector3(x - side * 1.68, 1.5, z + 2.4), s: new THREE.Vector3(0.16, h * 0.55, 0.16) })
+      seams.push({ p: new THREE.Vector3(x - side * 1.68, 1.5, z - 2.4), s: new THREE.Vector3(0.3, h * 0.86, 0.3) })
+      seams.push({ p: new THREE.Vector3(x - side * 1.68, 1.5, z + 2.4), s: new THREE.Vector3(0.3, h * 0.55, 0.3) })
     }
     if (i % 2 === 0) lintels.push({ p: new THREE.Vector3(0, h + 1, z), s: new THREE.Vector3(39, 2.6, 4.2) })
     else lintels.push({ p: new THREE.Vector3(0, h + 9, z), s: new THREE.Vector3(39, 1.2, 2.2) })
   }
   plinths.push({ p: new THREE.Vector3(-17.5, 0, -34 - (ROWS - 1) * 6.75), s: new THREE.Vector3(7, 1.4, ROWS * 13.5 + 8) })
   plinths.push({ p: new THREE.Vector3(17.5, 0, -34 - (ROWS - 1) * 6.75), s: new THREE.Vector3(7, 1.4, ROWS * 13.5 + 8) })
-  scene.add(instanced(unitBox, graphite, pillars), instanced(unitBox, seamMat, seams), instanced(unitBox, graphite, lintels), instanced(unitBox, graphiteDark, plinths))
+  // WEB-05: the seams are the colonnade's lamps (4 strips per row), coloured per instance as they react.
+  const lampStrips = instanced(unitBox, seamMat, seams)
+  for (let k = 0; k < seams.length; k++) lampStrips.setColorAt(k, new THREE.Color('#2a2236'))
+  // Warm pools of light on the polished floor beside each row (additive, no real light needed).
+  const poolTex = (() => {
+    const c = document.createElement('canvas')
+    c.width = c.height = 64
+    const g = c.getContext('2d')!
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+    gr.addColorStop(0, 'rgba(255,255,255,1)')
+    gr.addColorStop(0.45, 'rgba(255,255,255,0.35)')
+    gr.addColorStop(1, 'rgba(255,255,255,0)')
+    g.fillStyle = gr
+    g.fillRect(0, 0, 64, 64)
+    return keep(new THREE.CanvasTexture(c))
+  })()
+  const poolMat = keep(new THREE.MeshBasicMaterial({ color: 0xffffff, alphaMap: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }))
+  const poolGeo = keep(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2))
+  const pools = new THREE.InstancedMesh(poolGeo, poolMat, rowZ.length * 2)
+  rowZ.forEach((z, i) => {
+    for (const [k, side] of [[0, -1], [1, 1]] as const) {
+      m4.compose(new THREE.Vector3(side * 12.8, 0.07, z), new THREE.Quaternion(), new THREE.Vector3(6.5, 1, 24))
+      pools.setMatrixAt(i * 2 + k, m4)
+      pools.setColorAt(i * 2 + k, new THREE.Color(0, 0, 0))
+    }
+  })
+  pools.instanceMatrix.needsUpdate = true
+  pools.computeBoundingSphere()
+  scene.add(pools)
+  scene.add(instanced(unitBox, graphite, pillars), lampStrips, instanced(unitBox, graphite, lintels), instanced(unitBox, graphiteDark, plinths))
 
   // ── Chapter 3: the gateway, its stairs, and three segmented rings ──────────────────────────
   const gate = new THREE.Group()
@@ -275,7 +314,7 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
   // A round, polished dais under the gateway, with a thin lit edge.
   const dais = new THREE.Mesh(keep(new THREE.CylinderGeometry(40, 41.5, 1.4, 128)), gateMetal)
   dais.position.set(0, 0.7, GATE.z)
-  const daisEdge = new THREE.Mesh(keep(new THREE.TorusGeometry(40.2, 0.16, 6, 200)), ringStripMat)
+  const daisEdge = new THREE.Mesh(keep(new THREE.TorusGeometry(40.2, 0.16, 6, 200)), champMat)
   daisEdge.rotation.x = Math.PI / 2
   daisEdge.position.set(0, 1.42, GATE.z)
   scene.add(dais, daisEdge)
@@ -283,10 +322,10 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
   // Membrane: luminous until the very end, then it opens from the centre onto the page behind.
   const membraneMat = keep(new THREE.ShaderMaterial({
     blending: THREE.NoBlending,
-    uniforms: { uTime: { value: 0 }, uOpen: { value: 0 }, uHeat: { value: 0 }, uFar: { value: 0 } },
+    uniforms: { uTime: { value: 0 }, uOpen: { value: 0 }, uHeat: { value: 0 }, uFar: { value: 0 }, uImmerse: { value: 0 }, uMatte: { value: 0 }, uView: { value: 1 }, uImCol: { value: new THREE.Vector3(0.345, 0.208, 0.49) } },
     vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
-      varying vec2 vUv; uniform float uTime, uOpen, uHeat, uFar;
+      varying vec2 vUv; uniform float uTime, uOpen, uHeat, uFar, uImmerse, uMatte, uView; uniform vec3 uImCol;
       ${NOISE}
       void main(){
         vec2 p = vUv * 2.0 - 1.0; float r = length(p);
@@ -308,6 +347,36 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
         gl_FragColor = vec4(col * alpha, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        // WEB-05.1 immersion: seen from inside, the energy becomes a living, glossy fluid surface whose shading
+        // follows the original blob (the team shader's measured plum -> violet -> mauve ramp, its upper-right
+        // wrap light), turning velvet and taking the hero frames' own tone before the hand-off.
+        if (uImmerse > 0.001) {
+          vec2 sp = mix(p * 3.0, p / max(uView, 0.004) * 0.9, uImmerse);
+          float rot = uTime * 0.04;
+          sp = mat2(cos(rot), -sin(rot), sin(rot), cos(rot)) * sp;
+          vec2 wv = vec2(fbm(sp * 0.55 + uTime * 0.06), fbm(sp * 0.55 + 5.2 - uTime * 0.05));
+          float fq = mix(0.36, 0.2, uMatte); // broader, calmer lobes as it becomes the blob's velvet
+          float hgt = fbm(sp * fq + wv * 1.2 + uTime * 0.035);
+          float hx = fbm((sp + vec2(0.05, 0.0)) * fq + wv * 1.2 + uTime * 0.035) - hgt;
+          float hy = fbm((sp + vec2(0.0, 0.05)) * fq + wv * 1.2 + uTime * 0.035) - hgt;
+          float ns = mix(11.0, 4.0, uMatte);
+          vec3 N = normalize(vec3(-hx * ns, -hy * ns, 1.0));
+          vec3 L = normalize(vec3(0.75, 0.6, 0.28));
+          float wrap = clamp((dot(N, L) + 0.45) / 1.45, 0.0, 1.0);
+          wrap = wrap * wrap * (3.0 - 2.0 * wrap);
+          float lit = clamp(0.2 + wrap * 0.85 + hgt * 0.1, 0.0, 1.0);
+          lit = mix(lit, 0.42, uMatte * 0.45);
+          vec3 navy = vec3(0.170, 0.108, 0.281), indigo = vec3(0.236, 0.139, 0.344), violet = vec3(0.345, 0.208, 0.490);
+          vec3 orchid = vec3(0.557, 0.338, 0.622), mauve = vec3(0.710, 0.535, 0.721);
+          vec3 c = mix(navy, indigo, smoothstep(0.0, 0.25, lit));
+          c = mix(c, violet, smoothstep(0.2, 0.5, lit));
+          c = mix(c, orchid, smoothstep(0.5, 0.88, lit));
+          c = mix(c, mauve, smoothstep(0.86, 1.0, lit) * 0.55);
+          vec3 Hh = normalize(L + vec3(0.0, 0.0, 1.0));
+          c += vec3(1.0, 0.95, 0.98) * pow(max(dot(N, Hh), 0.0), 36.0) * 0.32 * (1.0 - uMatte);
+          c *= mix(vec3(1.0), uImCol / vec3(0.345, 0.208, 0.49), uMatte);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, c, uImmerse);
+        }
       }`,
   }))
   const membrane = new THREE.Mesh(keep(new THREE.CircleGeometry(GATE_R - 1.4, 128)), membraneMat)
@@ -480,7 +549,7 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
           float n = fbm(q * 1.15 + w * 1.7 + vec2(uTime * 0.005, uTime * 0.002));
           float body = smoothstep(0.36, 0.76, n) * smoothstep(1.0, 0.28, r);
           float rim = smoothstep(0.5, 0.92, fbm(q * 2.2 + w * 2.3 - uTime * 0.004));
-          vec3 deep = vec3(0.085, 0.05, 0.18), lit = vec3(0.50, 0.31, 0.88);
+          vec3 deep = vec3(0.075, 0.045, 0.16), lit = vec3(0.46, 0.33, 0.90);
           vec3 col = mix(deep, lit, clamp(rim * 0.55 + (1.0 - vUv.y) * 0.3, 0.0, 1.0));
           gl_FragColor = vec4(col, body * uAlpha);
           #include <tonemapping_fragment>
@@ -555,7 +624,7 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
       })
     } catch { /* the logo is an enhancement: the world still renders without it */ }
   }
-  const keyLight = new THREE.SpotLight(0xe4d9ff, 0, 0, 0.2, 0.75, 2)
+  const keyLight = new THREE.SpotLight(0xe8bc7c, 0, 0, 0.2, 0.75, 2)
   keyLight.position.copy(LOGO_HOME).add(new THREE.Vector3(-46, 64, 120))
   keyLight.target.position.copy(LOGO_HOME)
   scene.add(keyLight, keyLight.target)
@@ -657,6 +726,23 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
   const PRE_POS = new THREE.Vector3(0, 10, -26)
   renderer.autoClear = false
 
+  // ── WEB-05: reactive lamp lighting (a few real lights follow the most active rows) ─────────
+  const lampLights = [0, 1, 2].map(() => {
+    const l = new THREE.PointLight(0xe8bc7c, 0, 54, 2)
+    scene.add(l)
+    return l
+  })
+  const lampAct = rowZ.map(() => 0)
+  const lampOn = rowZ.map(() => false)
+  const lampCol = new THREE.Color()
+  const CHAMP = new THREE.Color('#E8BC7C')
+  const LAMP_DIM = new THREE.Color('#2a2236')
+
+  let lastJ = 0
+  type FxEvent = { id: string; dir: 1 | -1; pan?: number; i?: number }
+  const events: FxEvent[] = []
+  const shardHome = shards.map(() => false)
+
   // ── Per-frame state ──────────────────────────────────────────────────────────────────────────
   const posCurve = new THREE.CatmullRomCurve3(KEY_POS, false, 'centripetal')
   const tgtCurve = new THREE.CatmullRomCurve3(KEY_TGT, false, 'centripetal')
@@ -711,12 +797,17 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
       })
       gateRing.rotation.y = Math.sin(t * 0.2) * 0.02
 
-      const heat = smooth(0.86, 0.97, j)
+      const immerse = smooth(0.8, 0.88, j)
+      const heat = (0.25 * smooth(0.6, 0.7, j) + 0.55 * smooth(0.7, 0.84, j)) * (1 - immerse)
       membraneMat.uniforms.uTime.value = t
       membraneMat.uniforms.uHeat.value = Math.min(1, heat)
-      membraneMat.uniforms.uOpen.value = smooth(0.95, 0.995, j)
+      membraneMat.uniforms.uOpen.value = 0
+      membraneMat.uniforms.uImmerse.value = immerse
+      membraneMat.uniforms.uMatte.value = smooth(0.86, 0.9, j)
+      // visible half-height of the membrane in its own uv units (for screen-scaled immersion detail)
+      membraneMat.uniforms.uView.value = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.max(0.05, camPos.z - GATE.z) / (GATE_R - 1.4)
       membraneMat.uniforms.uFar.value = 0.85 * smooth(150, 330, camPos.distanceTo(GATE))
-      gateLight.intensity = 3200 + 4200 * smooth(0.35, 0.62, j)
+      gateLight.intensity = (3200 + 4200 * smooth(0.35, 0.62, j) + 2600 * smooth(0.7, 0.84, j)) * (1 - smooth(0.86, 0.9, j))
       spillMat.uniforms.uI.value = 0.07 + 0.11 * smooth(0.45, 0.66, j)
       reflMat.uniforms.uI.value = 0.14 + 0.2 * smooth(0.4, 0.62, j)
       reflMat.uniforms.uTime.value = t
@@ -733,9 +824,12 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
 
       // Logo formation. Home: centred in the gateway, just in front of the membrane. After the climax it
       // glides back through the membrane (which hides it), leading the way into the portal.
-      const recede = smooth(0.72, 0.88, j)
+      // After the recognition moment the F dissolves into the energy as the camera approaches: it sinks
+      // through the membrane (which hides it), glowing as it goes.
+      const sink = smooth(0.66, 0.8, j)
+      const ab = sink * sink * (3 - 2 * sink)
       logoPos.copy(LOGO_HOME)
-      logoPos.z -= recede * 15
+      logoPos.z -= ab * 14
       for (const sh of shards) {
         const u = smooth(sh.a, sh.b, j)
         const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2
@@ -750,15 +844,55 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
         // Orientation: scattered -> aligned; the residual spin is a function of scroll and dies out.
         qSpin.setFromAxisAngle(sh.axis, (1 - e) * (1 - e) * sh.spin * (1 + j * 3))
         sh.mesh.quaternion.copy(sh.Sq).multiply(qSpin).slerp(qId, smooth(0, 1, e))
+        // metallic alignment ticks: one per shard as it locks home (hysteresis, direction-aware)
+        const home = e > 0.985
+        if (home !== shardHome[shards.indexOf(sh)]) {
+          shardHome[shards.indexOf(sh)] = home
+          if (j > 0.25 && j < 0.66) events.push({ id: 'shard', dir: home ? 1 : -1, pan: Math.max(-1, Math.min(1, sh.home.x / 14)), i: shards.indexOf(sh) })
+        }
         // Chapter 1 keeps them as tiny distant specks; they reach full size as the camera enters the colonnade.
         sh.mesh.scale.setScalar(0.22 + 0.78 * smooth(0.06, 0.26, j))
-        sh.mesh.visible = j < 0.9
+        sh.mesh.visible = sink < 0.995
       }
       const assembled = smooth(0.56, 0.6, j)
       const accent = assembled * (1 - smooth(0.64, 0.76, j))
-      glowU.value = 0.08 + 0.32 * accent + 0.08 * assembled
+      glowU.value = 0.08 + 0.32 * accent + 0.08 * assembled + 0.7 * ab
       fogMulU.value = 1 - 0.88 * smooth(0.42, 0.6, j)
-      keyLight.intensity = 90000 * smooth(0.48, 0.6, j) * (1 - smooth(0.74, 0.86, j))
+      keyLight.intensity = 90000 * smooth(0.48, 0.6, j) * (1 - smooth(0.68, 0.78, j))
+      spillMat.uniforms.uI.value *= 1 - smooth(0.8, 0.88, j)
+      // Reactive lamps: each row wakes as the camera approaches and settles once passed (pure function of the camera).
+      const dir: 1 | -1 = j >= lastJ ? 1 : -1
+      const lampGate = smooth(0.02, 0.08, j) // dark during the awakening
+      let lampSum = 0
+      rowZ.forEach((z, i) => {
+        const dz = camPos.z - z
+        const a = (dz >= 0 ? smooth(64, 14, dz) : 0.3 + 0.7 * smooth(-26, 0, dz)) * lampGate * (1 - smooth(0.7, 0.86, j))
+        lampAct[i] = a
+        lampSum += a
+        lampCol.copy(LAMP_DIM).lerp(CHAMP, Math.min(1, a * 1.1)).multiplyScalar(0.35 + 1.25 * a)
+        for (let k = 0; k < 4; k++) lampStrips.setColorAt(i * 4 + k, lampCol)
+        lampCol.copy(CHAMP).multiplyScalar(0.28 * a)
+        pools.setColorAt(i * 2, lampCol)
+        pools.setColorAt(i * 2 + 1, lampCol)
+        const on = lampOn[i] ? a > 0.38 : a > 0.62
+        if (on !== lampOn[i]) {
+          lampOn[i] = on
+          if (j > 0.04 && dir === (on ? 1 : -1)) events.push({ id: 'lamp', dir, pan: i % 2 ? 0.45 : -0.45, i })
+        }
+      })
+      if (lampStrips.instanceColor) lampStrips.instanceColor.needsUpdate = true
+      if (pools.instanceColor) pools.instanceColor.needsUpdate = true
+      // the three real lights sit on the three most active rows
+      const best = rowZ.map((z, i) => i).sort((x, y) => lampAct[y] - lampAct[x]).slice(0, 3)
+      lampLights.forEach((l, n) => {
+        const i = best[n]
+        l.position.set(0, 9, rowZ[i])
+        l.intensity = 1700 * lampAct[i]
+      })
+      void lampSum
+
+      lastJ = j
+
       renderer.clear()
       if (drawWorld) renderer.render(scene, camera)
       if (eyeFade > 0.001) {
@@ -783,6 +917,12 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
     setDpr(next) {
       dpr = Math.max(0.6, Math.min(next, maxDpr))
       renderer.setPixelRatio(dpr)
+    },
+    drainEvents() {
+      return events.splice(0, events.length)
+    },
+    setImmerseColor(r, g, b) {
+      membraneMat.uniforms.uImCol.value.set(r, g, b)
     },
     dispose() {
       disposables.forEach((d) => d.dispose())

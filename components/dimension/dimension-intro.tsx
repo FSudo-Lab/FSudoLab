@@ -20,7 +20,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { DimensionScene, DimensionTier } from './dimension-scene'
 import { createCinemaAudio, type CinemaAudio } from './cinema-audio'
-import { beatAt, createClock } from './heartbeat'
+import { ANCHORS, getBreakpoint, resolvePose } from '@/components/blob/config'
+import { beatAt, createClock, setBpm } from './heartbeat'
 import './dimension.css'
 
 /** Timeline units spent on Chapter 00 (the awakening) before the world's own journey begins. */
@@ -43,15 +44,20 @@ const POINTS = CHAPTERS.map((c) => c.at / LEN)
  * must stay opt-in and fall silent before the showcase film (its voice-over) can play.
  */
 export const DIMENSION_AUDIO_CUES = [
-  { id: 'ambience', p: 0, note: 'heartbeat (idle, chapter 00), blending into the dimension ambience as the eye opens' },
-  { id: 'eye', p: 0.012, note: 'first scroll: the eye begins to open (soft airy swell) [WEB-04, sounded]' },
-  { id: 'transition', p: 0.081, note: 'the camera dives into the pupil and emerges (spatial whoosh) [WEB-04, sounded]' },
-  { id: 'awakened', p: 0.194, note: 'chapter 01 reached: the world, heartbeat now gone' },
-  { id: 'fragments', p: 0.414, note: 'logo shards leave their resting places (j 0.3)' },
-  { id: 'rings', p: 0.444, note: 'rings leave their orbits (j 0.34); they lock at p 0.661' },
-  { id: 'assembled', p: 0.661, note: 'official logo complete + lighting accent (j 0.6)' },
-  { id: 'portal', p: 0.958, note: 'gateway membrane opens (j 0.95)' },
-  { id: 'emergence', p: 1, note: 'website reached; ambience fades out' },
+  { id: 'ambience', p: 0, note: 'heartbeat (idle, chapter 00) blending into the dimension ambience + wind as the eye opens' },
+  { id: 'eye', p: 0.012, note: 'first scroll: the eye begins to open (soft airy swell)' },
+  { id: 'transition', p: 0.081, note: 'the camera dives into the pupil and emerges (spatial whoosh)' },
+  { id: 'awakened', p: 0.194, note: 'chapter 01: the world (deep resonance, wind, sparse glints)' },
+  { id: 'lamp', p: -1, note: 'scene event per colonnade row as it wakes/settles (soft electrical ignition, panned)' },
+  { id: 'fragments', p: 0.414, note: 'logo shards leave their resting places (staggered whooshes)' },
+  { id: 'rings', p: 0.444, note: 'rings leave their orbits; they lock at p 0.661' },
+  { id: 'shard', p: -1, note: 'scene event per shard locking home (metallic tick, panned)' },
+  { id: 'assembled', p: 0.661, note: 'official F mark complete (harmonic, metallic resolution; no impact)' },
+  { id: 'enter', p: 0.7284, note: 'camera travels into the portal (deep reverse swell); entry layer continuous (j 0.66-0.86)' },
+  { id: 'immerse', p: 0.8642, note: 'purple energy fills the view (soft fluid bloom); immersion layer continuous (j 0.84-0.95)' },
+  { id: 'reveal', p: 0.9278, note: 'pull back from inside the original blob (soft cinematic impact)' },
+  { id: 'settled', p: 0.9873, note: 'the blob settles in its website position (refined harmonic resolution)' },
+  { id: 'emergence', p: 1, note: 'website active; the resolution rings out and the soundtrack fades to silence' },
 ] as const
 
 function pickTier(): DimensionTier {
@@ -84,7 +90,7 @@ export function DimensionIntro() {
   const [loaded, setLoaded] = useState(false)
   const [sound, setSound] = useState(false)
   const audio = useRef<CinemaAudio | null>(null)
-  const live = useRef<{ clock: () => number; aw: number; progress: number }>({ clock: () => 0, aw: 0, progress: 0 })
+  const live = useRef<{ clock: () => number; aw: number; progress: number; j: number; check: boolean }>({ clock: () => 0, aw: 0, progress: 0, j: 0, check: false })
 
   useEffect(() => {
     const root = rootRef.current!
@@ -93,17 +99,25 @@ export function DimensionIntro() {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     setMode(reduced ? 'still' : 'motion')
 
+    const qs0 = new URLSearchParams(window.location.search)
+    if (qs0.has('dimbpm')) setBpm(Number(qs0.get('dimbpm')))
+    live.current.check = qs0.has('dimcheck')
     const cam = { j: reduced ? 0.62 : 0 }
     const aw = { v: reduced ? 1 : 0 }
     const clock = createClock()
     live.current.clock = clock
     let scene: DimensionScene | null = null
+    let immerseRGB: [number, number, number] | null = null // sampled from the hero frames (stage D tint)
     let disposed = false
     let visible = true
     let progress = 0
     let raf = 0
     let needsStill = true
     const cleanups: Array<() => void> = []
+    const cue = (id: string, direction: 1 | -1, o?: { pan?: number; i?: number }) => {
+      audio.current?.cue(id, direction, o)
+      window.dispatchEvent(new CustomEvent('fs:dimension-cue', { detail: { id, direction, pan: o?.pan } }))
+    }
     let glReady = false
     let glOff = false
     let tlReady = false
@@ -133,7 +147,10 @@ export function DimensionIntro() {
         needsStill = false
         return
       }
-      scene.render(cam.j, t, aw.v, beatAt(t))
+      if (cam.j <= 0.918) scene.render(cam.j, t, aw.v, beatAt(t)) // after that the stage is hidden: the website shows
+      for (const e of scene.drainEvents()) cue(e.id, e.dir, { pan: e.pan, i: e.i })
+      live.current.j = cam.j
+      audio.current?.update({ aw: aw.v, p: progress, j: cam.j })
       // Adaptive resolution: if the device can't hold ~45 fps after warm-up, render fewer pixels.
       frames++
       if (frames === 40) sampleStart = now
@@ -144,7 +161,7 @@ export function DimensionIntro() {
       }
       kick()
     }
-    const running = () => visible && !document.hidden && progress < 0.9995
+    const running = () => visible && !document.hidden && (progress < 0.9995 || cam.j < 0.9995)
     const kick = () => {
       if (!raf && scene && (reduced ? needsStill : running())) raf = requestAnimationFrame(loop)
     }
@@ -152,6 +169,7 @@ export function DimensionIntro() {
       const w = root.querySelector<HTMLElement>('.dim-stage')!.clientWidth
       const h = root.querySelector<HTMLElement>('.dim-stage')!.clientHeight
       scene?.resize(w, h)
+      frames = 0 // resizing produces slow frames: never let them trigger the adaptive-resolution downgrade
       needsStill = true
       kick()
     }
@@ -180,6 +198,7 @@ export function DimensionIntro() {
           if (disposed) { s.dispose(); return }
           scene = s
           size()
+          if (immerseRGB) scene.setImmerseColor(...immerseRGB)
           scene.render(cam.j, clock(), aw.v, beatAt(clock())) // first frame before revealing the canvas
           setGl('on')
           glReady = true
@@ -206,7 +225,7 @@ export function DimensionIntro() {
     }
 
     // The website's chrome stays hidden from the first frame until the visitor emerges.
-    html.dataset.dimension = window.scrollY < (root.offsetHeight - window.innerHeight) * 0.955 ? 'on' : 'off'
+    html.dataset.dimension = window.scrollY < (root.offsetHeight - window.innerHeight) * 0.99 ? 'on' : 'off'
 
     // ── Scroll choreography ─────────────────────────────────────────────────────────────────────
     let revert: (() => void) | null = null
@@ -215,10 +234,98 @@ export function DimensionIntro() {
     let arrived = false
     let lastP = 0
     let wasOn = true
-    const cue = (id: string, direction: 1 | -1) => {
-      audio.current?.cue(id, direction)
-      window.dispatchEvent(new CustomEvent('fs:dimension-cue', { detail: { id, direction } }))
+    // Cue crossings with hysteresis (no re-triggering while hovering on a threshold).
+    const cueAbove = new Map<string, boolean>()
+
+    // ── WEB-05.1, stages D-F: the original blob, revealed by pulling back from inside it ─────────
+    // The hero's own children (frames image, copy, cue) are scaled up around the blob's centre and pinned
+    // to the top of the screen, so the real blob fills the view with purple behind the stage. The stage's
+    // fullscreen purple energy (tinted to the hero frames' own tone) cross-fades onto it; zooming back out
+    // then reveals that the energy is the original blob, with the website around it. The hero section
+    // itself is never transformed (the team's hero and blob code measure it), only its children, and only
+    // between j 0.8 and 1; everything is restored afterwards.
+    const hero = document.getElementById('top')
+    const heroKids = hero ? (Array.from(hero.children) as HTMLElement[]) : []
+    let zoomOn = false
+    let kidOffsets: { left: number; top: number }[] = []
+    const heroImg = heroKids.find((k) => k.tagName === 'IMG')
+    let heroOrigin = { x: 0, y: 0 }
+    let heroZ = 6
+    const progressRef = { v: 0 }
+    const sm = (a: number, b: number, x: number) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k) }
+    const measureHero = () => {
+      if (!hero) return null
+      const W = window.innerWidth, H = window.innerHeight
+      const pose = resolvePose(ANCHORS.hero, getBreakpoint(W))
+      const heroH = hero.offsetHeight
+      let cx = ((pose.x + 1) / 2) * W
+      let cy = pose.ey !== undefined ? pose.ey * heroH : ((1 - pose.y) / 2) * H
+      let r = (pose.s * Math.min(W * 0.95, H)) / 2
+      if (W < 640) { cx = W * 0.3; cy = H * 0.42; r = Math.max(W, H) * 0.6 } // phones: the frames fill the view
+      const far = Math.max(Math.hypot(cx, cy), Math.hypot(W - cx, cy), Math.hypot(cx, H - cy), Math.hypot(W - cx, H - cy))
+      heroOrigin = { x: cx, y: cy }
+      kidOffsets = heroKids.map((k) => ({ left: k.offsetLeft, top: k.offsetTop })) // cached: no layout reads per frame
+      heroZ = Math.min(10, Math.max(3.5, far / (0.5 * r)))
+      return { cx, cy, far, heroH, W }
     }
+    const clearHero = () => {
+      if (!zoomOn || !hero) return
+      for (const k of heroKids) { k.style.transform = ''; k.style.transformOrigin = ''; k.style.willChange = k === heroImg && progressRef.v < 0.9995 ? 'transform' : ''; k.style.opacity = '' }
+      hero.style.overflow = ''
+      zoomOn = false
+    }
+    const applyHero = (j: number) => {
+      if (!hero) return
+      if (j <= 0.8 || j >= 0.9995) { clearHero(); return }
+      const top = hero.getBoundingClientRect().top // the section's natural position (never transformed)
+      const pull = sm(0.915, 0.985, j)
+      const e = pull < 0.5 ? 4 * pull * pull * pull : 1 - Math.pow(-2 * pull + 2, 3) / 2
+      const settle = sm(0.955, 0.998, j)
+      let z = heroZ + (1 - heroZ) * e
+      z *= 1 + Math.sin(settle * Math.PI * 2) * (1 - settle) * 0.016 * e // a soft elastic settle
+      if (!zoomOn) { hero.style.overflow = 'visible'; zoomOn = true }
+      // Only the frames image (the blob itself) zooms; the copy and buttons keep their size and rise in once
+      // the blob has nearly settled (intentional order: blob, then typography; the navbar follows at p 0.99).
+      const copyIn = sm(0.95, 0.99, j)
+      if (kidOffsets.length !== heroKids.length) measureHero()
+      heroKids.forEach((k, n) => {
+        k.style.willChange = 'transform'
+        if (k === heroImg) {
+          k.style.transformOrigin = `${heroOrigin.x - kidOffsets[n].left}px ${heroOrigin.y - kidOffsets[n].top}px`
+          k.style.transform = `translate3d(0, ${(-top).toFixed(1)}px, 0) scale(${z.toFixed(4)})`
+        } else {
+          k.style.transform = `translate3d(0, ${(-top + (1 - copyIn) * 18).toFixed(1)}px, 0)`
+          k.style.opacity = copyIn.toFixed(3)
+        }
+      })
+    }
+    // The immersion takes the hero frames' own tone: average colour of the blob region the pull-back starts from.
+    const sampleImmerse = async () => {
+      const m = measureHero()
+      if (!m) return
+      try {
+        const img = new Image()
+        img.src = '/FSudoLabBackground/frame_0001_0.00s.webp'
+        await img.decode()
+        const scale = Math.max(m.W / img.naturalWidth, m.heroH / img.naturalHeight)
+        const ox = m.W < 768 ? 0 : (m.W - img.naturalWidth * scale) / 2
+        const oy = (m.heroH - img.naturalHeight * scale) / 2
+        const rad = m.far / heroZ
+        const c = document.createElement('canvas')
+        c.width = c.height = 32
+        const g = c.getContext('2d', { willReadFrequently: true })!
+        g.drawImage(img, (m.cx - rad - ox) / scale, (m.cy - rad - oy) / scale, (2 * rad) / scale, (2 * rad) / scale, 0, 0, 32, 32)
+        const d = g.getImageData(0, 0, 32, 32).data
+        let r = 0, gg = 0, b = 0, n = 0
+        for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 200) continue; r += d[i]; gg += d[i + 1]; b += d[i + 2]; n++ }
+        if (n) immerseRGB = [r / n / 255, gg / n / 255, b / n / 255]
+        if (immerseRGB && scene) scene.setImmerseColor(...immerseRGB)
+      } catch { /* keep the default palette tone */ }
+    }
+    void sampleImmerse()
+    const onHeroResize = () => { measureHero(); void sampleImmerse() }
+    window.addEventListener('resize', onHeroResize)
+    cleanups.push(() => { window.removeEventListener('resize', onHeroResize); clearHero() })
     let info = { start: 0, end: 1 }
     const scrollTo = (y: number) => window.scrollTo(0, y)
     const yAt = (p: number) => info.start + (info.end - info.start) * p
@@ -258,14 +365,19 @@ export function DimensionIntro() {
               const t = progress * LEN
               setActive(t < 1.2 ? 0 : t < AWAKE + 1.6 ? 1 : t < AWAKE + 4.6 ? 2 : t < AWAKE + 8 ? 3 : 4)
               live.current.progress = progress
+              progressRef.v = progress
               live.current.aw = aw.v
-              audio.current?.update(aw.v, progress)
+              audio.current?.update({ aw: aw.v, p: progress, j: cam.j })
               kickPulse()
               root.style.setProperty('--dim-p', progress.toFixed(4))
-              html.dataset.dimension = progress < 0.955 ? 'on' : 'off'
+              // the website's chrome returns last, once the blob has landed
+              html.dataset.dimension = progress < 0.99 ? 'on' : 'off'
               for (const c of DIMENSION_AUDIO_CUES) {
-                if (c.p > 0 && lastP < c.p && progress >= c.p) cue(c.id, 1)
-                else if (c.p > 0 && progress < c.p && lastP >= c.p) cue(c.id, -1)
+                if (c.p <= 0) continue
+                const above = cueAbove.get(c.id) ?? progress >= c.p
+                if (!above && progress >= Math.min(c.p + 0.002, 0.9995)) { cueAbove.set(c.id, true); cue(c.id, 1) }
+                else if (above && progress <= c.p - 0.002) { cueAbove.set(c.id, false); cue(c.id, -1) }
+                else cueAbove.set(c.id, above)
               }
               const on = progress < 0.999
               if (on && !wasOn) cue('ambience', -1)
@@ -300,12 +412,19 @@ export function DimensionIntro() {
         tl.fromTo('.dim-ch3', { autoAlpha: 0, y: 30, scale: 0.98 }, { autoAlpha: 1, y: 0, scale: 1, duration: 0.6, ease: 'power2.out' }, o + 5.4)
         tl.fromTo('.dim-enter', { autoAlpha: 0, y: 14 }, { autoAlpha: 1, y: 0, duration: 0.5, ease: 'power2.out' }, o + 5.6)
         tl.to(['.dim-ch3', '.dim-enter'], { autoAlpha: 0, y: -24, duration: 0.6, ease: 'power1.in' }, o + 7.0)
-        // Emergence: light swells as the membrane nears, the chrome bows out, the stage hands over.
-        tl.fromTo('.dim-bloom', { opacity: 0 }, { opacity: 1, duration: 1.0, ease: 'sine.in' }, o + 8.6)
-        tl.to('.dim-bloom', { opacity: 0, duration: 0.5, ease: 'sine.out' }, o + 9.5)
+        // Emergence (WEB-05): no flash. The chrome bows out during the metamorphosis; the world is erased
+        // around the landing blob in the canvas; the stage hands over once the blob has landed.
         tl.to(['.dim-chrome', '.dim-rail'], { autoAlpha: 0, duration: 0.5 }, o + 8.4)
-        tl.to('.dim-stage', { autoAlpha: 0, duration: 0.15 }, o + 9.85)
+        tl.to('.dim-grain', { autoAlpha: 0, duration: 0.6 }, o + 8.8)
+        // stage D: hand over to the (zoomed-in) original blob while the purple fills the whole view (j 0.885-0.915)
+        tl.to('.dim-stage', { autoAlpha: 0, duration: 0.32 }, o + 8.79)
         tl.to({}, { duration: 0 }, LEN)
+        // stages E-F follow the scrubbed timeline (every scrub tick, in both directions)
+        tl.eventCallback('onUpdate', () => applyHero(cam.j))
+        measureHero()
+        // Promote the hero frames' layer now, at normal scale (a cheap raster in the dark), so the later zoom only
+        // re-composites it instead of re-rasterising a huge enlarged layer on the first transition frame.
+        if (heroImg && window.scrollY < info.end * 0.99) heroImg.style.willChange = 'transform'
       }, root)
       root.dataset.ready = 'true'
       tlReady = true
@@ -383,10 +502,10 @@ export function DimensionIntro() {
   const toggleSound = () => {
     const next = !sound
     if (next && !audio.current) {
-      try { audio.current = createCinemaAudio(live.current.clock) } catch { return }
+      try { audio.current = createCinemaAudio(live.current.clock, { check: live.current.check }) } catch { return }
     }
     audio.current?.setEnabled(next)
-    audio.current?.update(live.current.aw, live.current.progress)
+    audio.current?.update({ aw: live.current.aw, p: live.current.progress, j: live.current.j })
     setSound(next)
   }
 
@@ -408,7 +527,7 @@ export function DimensionIntro() {
           ref={canvasRef}
           className="dim-canvas"
           role="img"
-          aria-label="In darkness, a soft violet light pulses like a heartbeat. An eye opens on a violet iris, and the view passes through its pupil into a vast violet dimension: a polished graphite plain, monumental slabs and a colonnade, toward a glowing gateway framed by three rings. Fragments of the FSudoLab logo drift toward the gateway and assemble into the complete logo as the rings lock into alignment."
+          aria-label="In darkness, a soft violet light pulses like a heartbeat. An eye opens on a violet iris, and the view passes through its pupil into a vast dimension: a polished graphite plain, monumental slabs and a colonnade whose warm lamps wake as you pass, toward a glowing gateway framed by three rings. Fragments of the FSudoLab logo assemble into the complete logo inside the gateway; the portal's violet energy then contracts into a soft, elastic violet form that becomes the FSudoLab blob as the website appears around it."
         />
         <div className="dim-vignette" aria-hidden="true" />
         <div className="dim-grain" aria-hidden="true" />
