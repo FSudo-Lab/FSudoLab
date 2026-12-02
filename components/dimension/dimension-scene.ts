@@ -23,7 +23,8 @@ import { buildLogoShards } from './logo-geometry'
 
 export type DimensionTier = 'high' | 'mid' | 'low'
 export type DimensionScene = {
-  render(j: number, t: number): void
+  /** j: journey 0..1 · t: clock seconds · aw: awakening 0..1 (0 dark pulse, 1 in the world) · beat: heartbeat 0..1 */
+  render(j: number, t: number, aw?: number, beat?: number): void
   resize(w: number, h: number): void
   setDpr(dpr: number): void
   readonly dpr: number
@@ -571,6 +572,91 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
   const tmp = new THREE.Vector3()
   const logoPos = new THREE.Vector3()
 
+  // ── WEB-04: Chapter 00, The Awakening (an eye pass drawn by the same renderer) ─────────────
+  // A full-screen procedural shader over the world: pitch black with the violet heartbeat glow; an almond
+  // aperture opens on a violet iris (radial fibres, crypts, collarette, limbal ring, dark sclera, corneal
+  // highlights). The camera then pushes into the pupil, which becomes a window: through it the world camera
+  // pulls back out of the colonnade, whose converging perspective continues the iris's radial fibres, and the
+  // pupil's reflected glow becomes the gateway's glow at the vanishing point.
+  const eyeScene = new THREE.Scene()
+  const eyeCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  const eyeMat = keep(new THREE.ShaderMaterial({
+    transparent: true, depthTest: false, depthWrite: false,
+    uniforms: { uTime: { value: 0 }, uOpen: { value: 0 }, uZoom: { value: 1 }, uHole: { value: 0 }, uFade: { value: 1 }, uBeat: { value: 0 }, uAspect: { value: 1 }, uFit: { value: 1 }, uDive: { value: 0 } },
+    vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv; uniform float uTime, uOpen, uZoom, uHole, uFade, uBeat, uAspect, uFit, uDive;
+      ${NOISE}
+      float ring(float a, float r, float k){ return noise(vec2(cos(a), sin(a)) * k + vec2(r * 1.3, -r * 0.7)); }
+      float irisGlowNear(float r){ return exp(-pow(max(0.0, r - 1.0) / 0.18, 2.0)); }
+      void main(){
+        vec2 q = (vUv - 0.5) * vec2(uAspect, 1.0);
+        // narrow screens fit the whole almond; the fit relaxes during the dive so the pupil still fills the view
+        vec2 p = q / (0.36 * uZoom * mix(uFit, 1.0, uDive));
+        float r = length(p), a = atan(p.y, p.x);
+        float b = uBeat;
+
+        // darkness and the heartbeat: an organic violet glow that swells with each beat
+        float gr = length(q);
+        float wob = fbm(q * 2.6 + vec2(uTime * 0.12, -uTime * 0.07));
+        float glow = exp(-gr * gr * (15.0 - 4.5 * b)) * (0.035 + 0.17 * b) * (0.7 + 0.6 * wob);
+        vec3 col = vec3(0.30, 0.09, 0.76) * glow;
+
+        // eyelid aperture (almond)
+        float x = p.x / 1.9;
+        float lid = uOpen * 1.06 * pow(max(0.0, 1.0 - x * x), 0.72);
+        float inside = smoothstep(lid + 0.04, lid - 0.04, abs(p.y)) * step(abs(x), 1.0) * smoothstep(0.0, 0.06, uOpen);
+
+        // iris
+        float Rp = 0.33 - 0.035 * b * uOpen;
+        float fib = ring(a, r, 30.0) * 0.55 + ring(a, r * 2.2, 66.0) * 0.45;
+        float crypt = smoothstep(0.6, 0.82, fbm(vec2(cos(a), sin(a)) * 5.0 + r * 3.2));
+        vec3 outer = vec3(0.12, 0.04, 0.30), mid = vec3(0.44, 0.18, 0.90), inner = vec3(0.84, 0.62, 1.0);
+        vec3 iris = mix(inner, mid, smoothstep(Rp, Rp + 0.34, r));
+        iris = mix(iris, outer, smoothstep(0.55, 1.0, r));
+        iris *= 0.5 + 0.8 * fib;
+        iris *= 1.0 - 0.35 * crypt * smoothstep(0.48, 0.74, r);
+        iris += vec3(0.62, 0.36, 1.0) * 0.22 * exp(-pow((r - 0.55) / 0.05, 2.0)) * fib;
+        iris *= mix(1.0, 0.22, smoothstep(0.86, 1.0, r));
+        iris *= 0.88 + 0.24 * b;
+        float lidT = abs(p.y) / max(lid, 0.001);
+        vec3 sclera = vec3(0.016, 0.010, 0.034) * (1.3 - 0.8 * x * x) * (1.0 - 0.5 * lidT * lidT) + vec3(0.06, 0.03, 0.14) * 0.12 * irisGlowNear(r);
+        float irisMask = smoothstep(1.02, 0.98, r);
+        vec3 eye = mix(sclera, iris, irisMask);
+        // pupil: deep, holding a faint far reflection (the gateway's glow)
+        float pupil = smoothstep(Rp + 0.015, Rp - 0.01, r);
+        vec3 deep = vec3(0.008, 0.004, 0.018) + vec3(0.55, 0.38, 1.0) * 0.22 * exp(-r * r * 140.0);
+        eye = mix(eye, deep, pupil);
+        // cornea: dome shading, two controlled highlights, a soft lid shadow
+        float dome = sqrt(max(0.0, 1.0 - min(1.0, r * r)));
+        eye *= 0.72 + 0.38 * dome;
+        eye *= 1.0 - 0.4 * smoothstep(0.55, 1.0, lidT) * step(0.0, p.y);
+        vec2 h1 = p - vec2(-0.34, 0.38);
+        vec2 h2 = (p - vec2(0.4, -0.3)) * vec2(1.0, 1.8);
+        eye += vec3(0.95, 0.92, 1.0) * (exp(-dot(h1, h1) * 85.0) * 0.85 + exp(-dot(h2, h2) * 55.0) * 0.22) * irisMask;
+        col = mix(col, eye, inside);
+        // a thin violet rim light along the lids
+        col += vec3(0.55, 0.34, 1.0) * 0.2 * exp(-pow((abs(p.y) - lid) / 0.022, 2.0)) * step(abs(x), 1.0) * smoothstep(0.0, 0.1, uOpen);
+
+        // the pupil becomes a window into the dimension (premultiplied output: alpha 0 shows the world)
+        float alpha = 1.0 - uHole * smoothstep(Rp + 0.01, Rp - 0.05, r) * inside;
+        alpha *= uFade;
+        gl_FragColor = vec4(col * uFade, alpha);
+        #include <colorspace_fragment>
+      }`,
+  }))
+  eyeMat.blending = THREE.CustomBlending
+  eyeMat.blendSrc = THREE.OneFactor
+  eyeMat.blendDst = THREE.OneMinusSrcAlphaFactor
+  eyeMat.blendSrcAlpha = THREE.OneFactor
+  eyeMat.blendDstAlpha = THREE.OneMinusSrcAlphaFactor
+  const eyeQuad = new THREE.Mesh(keep(new THREE.PlaneGeometry(2, 2)), eyeMat)
+  eyeQuad.frustumCulled = false
+  eyeScene.add(eyeQuad)
+  // Where the world camera starts during the awakening: inside the colonnade, then it pulls back out.
+  const PRE_POS = new THREE.Vector3(0, 10, -26)
+  renderer.autoClear = false
+
   // ── Per-frame state ──────────────────────────────────────────────────────────────────────────
   const posCurve = new THREE.CatmullRomCurve3(KEY_POS, false, 'centripetal')
   const tgtCurve = new THREE.CatmullRomCurve3(KEY_TGT, false, 'centripetal')
@@ -580,12 +666,26 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
   const zAxis = new THREE.Vector3(0, 0, 1)
   let aspect = 1
 
+  // Compile every shader now, during the dark opening, so the first frame through the pupil does not stall.
+  renderer.compile(scene, camera)
+  renderer.compile(eyeScene, eyeCam)
+
   const scene3d: DimensionScene = {
     get dpr() { return dpr },
-    render(j, t) {
+    render(j, t, aw = 1, beat = 0) {
+      // Awakening phases (u in timeline units, 0..2.4): eye opens, the camera dives into the pupil,
+      // the pupil opens onto the world while the world camera pulls back, the eye overlay dissolves.
+      const u = aw * 2.4
+      const eyeOpen = smooth(0.08, 0.85, u)
+      const dive = smooth(0.85, 2.25, u)
+      const hole = smooth(0.95, 1.3, u)
+      const eyeFade = 1 - smooth(1.95, 2.35, u)
+      const drawWorld = u > 0.94
       const k = keyed(j)
       posCurve.getPoint(k.t, camPos)
       tgtCurve.getPoint(k.t, camTgt)
+      const pre = 1 - smooth(0.95, 2.4, u)
+      if (pre > 0) camPos.lerp(PRE_POS, pre * pre * (3 - 2 * pre))
       // A slow, living drift so the resting compositions breathe; it fades out as the camera commits.
       const life = 1 - smooth(0.62, 0.8, j)
       camPos.x += Math.sin(t * 0.13) * 0.7 * life
@@ -659,13 +759,26 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
       glowU.value = 0.08 + 0.32 * accent + 0.08 * assembled
       fogMulU.value = 1 - 0.88 * smooth(0.42, 0.6, j)
       keyLight.intensity = 90000 * smooth(0.48, 0.6, j) * (1 - smooth(0.74, 0.86, j))
-      renderer.render(scene, camera)
+      renderer.clear()
+      if (drawWorld) renderer.render(scene, camera)
+      if (eyeFade > 0.001) {
+        eyeMat.uniforms.uTime.value = t
+        eyeMat.uniforms.uOpen.value = eyeOpen
+        eyeMat.uniforms.uZoom.value = 1 + 10 * Math.pow(dive, 1.7)
+        eyeMat.uniforms.uDive.value = dive
+        eyeMat.uniforms.uHole.value = hole
+        eyeMat.uniforms.uFade.value = eyeFade
+        eyeMat.uniforms.uBeat.value = beat * (1 - dive)
+        renderer.render(eyeScene, eyeCam)
+      }
     },
     resize(w, h) {
       aspect = w / Math.max(1, h)
       camera.aspect = aspect
       camera.updateProjectionMatrix()
       renderer.setSize(w, h, false)
+      eyeMat.uniforms.uAspect.value = aspect
+      eyeMat.uniforms.uFit.value = Math.min(1, aspect / 1.5)
     },
     setDpr(next) {
       dpr = Math.max(0.6, Math.min(next, maxDpr))

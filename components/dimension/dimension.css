@@ -6,7 +6,7 @@
   --dim-violet: #b48cff;
   --dim-magenta: #e782f5;
   --dim-night: #0b0912;
-  --dim-scroll: 300svh;
+  --dim-scroll: 380svh;
   position: relative;
   z-index: 3;
   height: calc(100svh + var(--dim-scroll));
@@ -15,7 +15,7 @@
   pointer-events: none;
   color: var(--dim-ink);
 }
-@media (max-width: 767px) { .dim { --dim-scroll: 260svh; } }
+@media (max-width: 767px) { .dim { --dim-scroll: 330svh; } }
 
 .dim-stage {
   position: sticky;
@@ -43,6 +43,18 @@
 .dim-backdrop::before { left: 0; }
 .dim-backdrop::after { right: 0; transform: scaleX(-1); }
 .dim[data-gl='on'] .dim-backdrop { opacity: 0; }
+
+/* Chapter 00 darkness + heartbeat (WEB-04). Visible from the first paint and whenever WebGL is unavailable;
+   with WebGL the canvas draws the same pulse (shared clock) and covers this layer. */
+.dim-dark { position: absolute; inset: 0; z-index: 0; background: #020104; }
+.dim-dark::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: min(70vmin, 720px); aspect-ratio: 1; translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(110, 45, 220, .42), rgba(70, 25, 160, .16) 45%, transparent 75%);
+  opacity: calc(.14 + .56 * var(--dim-beat, 0));
+  transform: scale(calc(.9 + .14 * var(--dim-beat, 0)));
+  filter: blur(6px);
+}
 
 .dim-canvas { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .9s ease; }
 .dim[data-gl='on'] .dim-canvas { opacity: 1; }
@@ -73,9 +85,11 @@
 .dim-ch2 { left: auto; text-align: right; }
 .dim-ch3 { left: 50%; right: auto; width: min(92vw, 60rem); max-width: none; translate: -50% 0; text-align: center; bottom: clamp(96px, 12svh, 140px); }
 .dim-ch3 .dim-eyebrow { text-shadow: 0 1px 14px rgba(8, 5, 20, .9); }
-.dim[data-ready='true'] .dim-ch2, .dim[data-ready='true'] .dim-ch3 { visibility: hidden; }
+.dim[data-ready='true'] .dim-ch1, .dim[data-ready='true'] .dim-ch2, .dim[data-ready='true'] .dim-ch3 { visibility: hidden; }
+.dim[data-mode='motion']:not([data-ready='true']) .dim-ch1,
 .dim[data-mode='motion']:not([data-ready='true']) .dim-ch2,
 .dim[data-mode='motion']:not([data-ready='true']) .dim-ch3,
+.dim[data-mode='pending'] .dim-ch1,
 .dim[data-mode='pending'] .dim-ch2,
 .dim[data-mode='pending'] .dim-ch3 { visibility: hidden; }
 
@@ -94,14 +108,10 @@
   background: linear-gradient(95deg, #d9c3ff 0%, var(--dim-violet) 40%, var(--dim-magenta) 100%);
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-.dim-ch1 .dim-title, .dim-ch1 .dim-eyebrow { animation: dim-rise 1.4s cubic-bezier(.2, .7, .2, 1) both; }
-.dim-ch1 .dim-eyebrow { animation-delay: .5s; }
-.dim-ch1 .dim-title { animation-delay: .7s; }
-@keyframes dim-rise { from { opacity: 0; transform: translateY(26px); filter: blur(6px); } }
 
 .dim-enter-wrap { position: absolute; z-index: 6; right: clamp(16px, 3vw, 40px); bottom: clamp(18px, 3.4svh, 36px); }
 .dim[data-mode='motion'] .dim-enter, .dim[data-mode='pending'] .dim-enter { visibility: hidden; opacity: 0; }
-.dim-enter, .dim-skip, .dim-play {
+.dim-enter, .dim-skip, .dim-play, .dim-sound {
   display: inline-flex; align-items: center; gap: .6em; min-height: 44px; border-radius: 999px;
   font-size: 13px; font-weight: 600; letter-spacing: .02em; color: var(--dim-ink); cursor: pointer;
   border: 1px solid rgba(214, 196, 255, .28); background: rgba(22, 16, 42, .42);
@@ -110,29 +120,36 @@
 }
 .dim-enter { padding: 0 22px; background: rgba(244, 238, 255, .92); color: #1b1636; border-color: transparent; }
 .dim-enter:hover { background: #fff; }
-.dim-skip, .dim-play { padding: 0 18px; }
-.dim-skip:hover, .dim-play:hover { background: rgba(48, 34, 92, .6); border-color: rgba(214, 196, 255, .5); }
-.dim-enter:active, .dim-skip:active, .dim-play:active { transform: scale(.97); }
+.dim-skip, .dim-play, .dim-sound { padding: 0 18px; }
+.dim-skip:hover, .dim-play:hover, .dim-sound:hover { background: rgba(48, 34, 92, .6); border-color: rgba(214, 196, 255, .5); }
+.dim-enter:active, .dim-skip:active, .dim-play:active, .dim-sound:active { transform: scale(.97); }
+.dim-sound[aria-pressed='true'] { border-color: rgba(214, 196, 255, .6); }
+.dim-sound-icon { position: relative; width: 14px; height: 12px; }
+.dim-sound-icon::before { content: ''; position: absolute; left: 0; top: 2px; width: 7px; height: 8px; background: currentColor; clip-path: polygon(0 25%, 45% 25%, 100% 0, 100% 100%, 45% 75%, 0 75%); }
+.dim-sound-icon::after { content: ''; position: absolute; right: 0; top: 1px; width: 5px; height: 10px; border: 1.5px solid currentColor; border-left: 0; border-radius: 0 10px 10px 0; opacity: .35; }
+.dim-sound-icon[data-on='true']::after { opacity: 1; }
 .dim :focus-visible { outline: 2px solid #e2d2ff; outline-offset: 3px; }
 
-.dim-chrome { position: absolute; z-index: 6; top: max(20px, env(safe-area-inset-top)); right: clamp(16px, 3vw, 40px); }
+.dim-chrome { position: absolute; z-index: 6; top: max(20px, env(safe-area-inset-top)); right: clamp(16px, 3vw, 40px); display: flex; gap: 10px; }
 
 .dim-cue {
   position: absolute; z-index: 4; right: clamp(24px, 3vw, 40px); bottom: clamp(28px, 4svh, 44px); margin: 0;
+  opacity: 0; transition: opacity 1.2s ease .3s;
   display: flex; align-items: center; gap: 12px; font-size: 11px; font-weight: 600; letter-spacing: .24em; text-transform: uppercase; color: var(--dim-soft);
 }
+.dim[data-loaded='true'] .dim-cue { opacity: 1; }
 .dim-cue span { display: block; width: 1px; height: 38px; background: linear-gradient(transparent, #e8dcff); animation: dim-cue 2.4s ease-in-out infinite; transform-origin: top; }
 @keyframes dim-cue { 0% { transform: scaleY(0); } 50% { transform: scaleY(1); } 100% { transform: scaleY(1); opacity: 0; } }
 
 /* ---------- Rail: Play + chapters + progress ---------- */
 .dim-rail {
   position: absolute; z-index: 6; left: clamp(16px, 3vw, 40px); bottom: clamp(18px, 3.4svh, 36px);
-  display: flex; flex-direction: column; gap: 16px; width: min(560px, calc(100vw - 32px));
+  display: flex; flex-direction: column; gap: 16px; width: min(660px, calc(100vw - 32px));
 }
 .dim-play-icon { width: 10px; height: 12px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .dim-play-icon[data-on='true'] { clip-path: none; width: 10px; background: linear-gradient(90deg, currentColor 0 35%, transparent 35% 65%, currentColor 65%); }
 .dim-play { align-self: flex-start; }
-.dim-rail ol { display: flex; gap: 22px; margin: 0; padding: 0; list-style: none; }
+.dim-rail ol { display: flex; gap: 18px; margin: 0; padding: 0; list-style: none; white-space: nowrap; }
 .dim-rail li { display: flex; align-items: baseline; font-size: 12px; font-weight: 500; color: rgba(236, 226, 255, .5); transition: color .4s ease; }
 .dim-rail li[aria-current] { color: var(--dim-ink); }
 .dim-progress { position: relative; height: 1px; background: rgba(236, 226, 255, .18); }
@@ -145,11 +162,16 @@
   .dim-rail li .dim-rail-label { display: none; }
   .dim-rail li[aria-current] .dim-rail-label { display: inline; }
   .dim-rail ol { gap: 14px; }
-  .dim-cue { display: none; }
+  .dim-cue { right: 16px; bottom: 120px; }
+  .dim-chrome { gap: 8px; }
+  .dim-sound, .dim-skip { padding: 0 14px; }
   .dim-enter-wrap { right: 16px; bottom: 74px; }
 }
 
 /* ---------- The website stays out of the way while the visitor is in the dimension ---------- */
+html:not([data-dimension]):has(#dimension) .site-nav,
+html:not([data-dimension]):has(#dimension) .chapter-rail,
+html:not([data-dimension]):has(#dimension) .chapter-progress,
 html[data-dimension='on'] .site-nav,
 html[data-dimension='on'] .chapter-rail,
 html[data-dimension='on'] .chapter-progress {
@@ -169,9 +191,11 @@ html[data-dimension='off'] .chapter-progress {
 .dim[data-mode='still'] .dim-cue,
 .dim[data-mode='still'] .dim-play,
 .dim[data-mode='still'] .dim-progress,
-.dim[data-mode='still'] .dim-rail { display: none; }
+.dim[data-mode='still'] .dim-rail,
+.dim[data-mode='still'] .dim-sound,
+.dim[data-mode='still'] .dim-dark { display: none; }
 .dim[data-mode='still'] .dim-ch3 { visibility: visible; }
 @media (prefers-reduced-motion: reduce) {
-  .dim-ch1 .dim-title, .dim-ch1 .dim-eyebrow, .dim-cue span { animation: none; }
+  .dim-cue span { animation: none; }
   .dim-canvas, .dim-backdrop { transition: none; }
 }
