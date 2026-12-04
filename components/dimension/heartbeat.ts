@@ -1,5 +1,5 @@
 // The Awakening's heartbeat (WEB-04, tempo refined in WEB-05): one timing source shared by the CSS pulse,
-// the eye shader and the optional Web Audio heartbeat, so picture and sound always beat together.
+// the awakening veil shader and the optional Web Audio heartbeat, so picture and sound always beat together.
 //
 // Natural double beat ("lub-dub", the second softer). Default 66 BPM: a calm resting pulse with a little
 // more cinematic drive than the first 62. `?dimbpm=62|75` (or any 55–80) compares tempos in review.

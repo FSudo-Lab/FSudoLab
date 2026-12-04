@@ -31,6 +31,10 @@ export default function RootLayout({
     // add-ons) add attributes to <html>/<body> before React loads, which Next.js reports as an
     // "Issue" in development. This only ignores attribute differences on these two tags.
     <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
+      <head>
+        {/* the cinematic intro plays once per session: on a reload it is hidden before the first paint (IntroGate) */}
+        <script dangerouslySetInnerHTML={{ __html: "try{if(!/[?&]keepintro/.test(location.search)&&sessionStorage.getItem('fs-intro-seen')==='1')document.documentElement.dataset.intro='done'}catch(e){}" }} />
+      </head>
       <body className="antialiased" suppressHydrationWarning>
         {children}
         {process.env.NODE_ENV === 'production' && <Analytics />}

@@ -267,10 +267,10 @@
 .chapter-progress { top: calc(env(safe-area-inset-top) + 0px); }
 .chapter-rail .rail-label { color: #44465f; }
 .chapter-rail .rail-dot { background: rgba(17, 20, 47, .28); }
-.chapter-rail [aria-current] .rail-dot { background: #a329c8; }
+.chapter-rail [aria-current] .rail-dot { background: #7136D0; } /* WEB-06.2: brand violet (was magenta) */
 .chapter-rail[data-tone='dark'] .rail-label { color: rgba(255, 255, 255, .8); }
 .chapter-rail[data-tone='dark'] .rail-dot { background: rgba(255, 255, 255, .35); }
-.chapter-rail[data-tone='dark'] [aria-current] .rail-dot { background: #e782f5; }
+.chapter-rail[data-tone='dark'] [aria-current] .rail-dot { background: #C7B3FA; }
 
 /* Where the browser supports scroll-driven animations, reveals are scrubbed with the
    scroll (they fade in as you scroll in, and back out if you scroll up) instead of
@@ -383,7 +383,7 @@ html.lg-refract.lg-scrolling [data-lg-refract] {
 .site-nav .nav-link:hover, .site-nav .nav-link:focus-visible { color: #11142f; }
 .site-nav .nav-menu-btn { color: #11142f; border-color: rgba(17, 20, 47, .14); background-color: rgba(255, 255, 255, .35); }
 
-html[data-story-theme='dark'] .site-nav { --lg-tint: rgba(24, 20, 60, .34); --lg-edge: rgba(255, 255, 255, .2); }
+html[data-story-theme='dark'] .site-nav { --lg-tint: rgba(21, 14, 36, .42); --lg-edge: rgba(255, 255, 255, .2); }
 html[data-story-theme='dark'] .site-nav .nav-link,
 html[data-story-theme='dark'] .site-nav .nav-brand { color: rgba(255, 255, 255, .9); }
 html[data-story-theme='dark'] .site-nav .nav-link:hover,
@@ -722,11 +722,10 @@ html.lg-refract .partner-dialog[data-lg-refract] { --lg-blur: 14px; }
 }
 @media (pointer: coarse) { .spotlight { opacity: 1; } }
 .footer-mark {
-  font-size: clamp(4rem, 19vw, 19rem);
-  background: linear-gradient(180deg, rgba(255, 255, 255, .95), rgba(255, 255, 255, .25));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  /* WEB-06.1: Poppins wordmark filling the site container, violet tone-on-tone instead of a grey metal gradient */
+  font-size: clamp(4rem, 17.4vw, 15.6rem);
+  letter-spacing: -0.05em;
+  color: #2A1D45;
   margin-left: -.04em;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -829,7 +828,9 @@ html.lg-refract .testi-card[data-lg-refract] { --lg-blur: 8px; }
 .jump-veil { position: fixed; inset: 0; z-index: 95; display: none; pointer-events: auto; overflow: hidden; will-change: opacity; }
 .jump-orb {
   position: absolute; width: 640px; height: 640px; border-radius: 50%;
-  transform-origin: 50% 50%; will-change: transform;
-  /* Solid core to ~62%, then a long feathered edge: no hard outline for the eye to track. */
-  background: radial-gradient(circle closest-side, #4b2a73 0%, #35205f 30%, #1f1641 62%, rgba(31, 22, 65, 0.6) 78%, rgba(31, 22, 65, 0) 100%);
+  transform-origin: 50% 50%; will-change: transform, border-radius;
+  /* WEB-06.3: a glossy organic violet form (the jump orb's ramp, lit from the upper left), soft only at the very rim */
+  background:
+    radial-gradient(circle at 34% 28%, rgba(180, 154, 244, .38) 0%, rgba(180, 154, 244, 0) 32%),
+    radial-gradient(circle closest-side, #4b2a73 0%, #3d2468 36%, #2a1a52 62%, #1f1641 78%, rgba(31, 22, 65, 0.85) 92%, rgba(31, 22, 65, 0.4) 100%);
 }

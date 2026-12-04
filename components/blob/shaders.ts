@@ -2,7 +2,7 @@
 // a soft, matte, velvety violet shape with a few big rounded lobes.
 // No gloss, no sharp ripples: low-frequency noise and soft wrap lighting.
 
-const noise = /* glsl */ `
+export const noise = /* glsl */ `
 // 3D simplex noise — Ashima Arts / Stefan Gustavson (MIT licence)
 vec3 mod289(vec3 x){return x-floor(x*(1.0/289.0))*289.0;}
 vec4 mod289(vec4 x){return x-floor(x*(1.0/289.0))*289.0;}
@@ -53,7 +53,19 @@ float snoise(vec3 v){
 // ── Contact icons: question mark, email, send, check ──────────────────────────
 // Each icon is a flat 2D shape pushed out into a thick tile. iconS = the outline (drives the
 // silhouette), iconD = the raised symbol on the front face (drawn in the fragment shader).
-const icons = /* glsl */ `
+// 0660 Digital Rebirth: the hero blob's dissolve front. Shared by the blob's fragment shader (where its surface is
+// cut away, with a luminous edge) and the dust (dust.ts), whose grains are born exactly where the front passes.
+// The front starts on the side facing Sudo's formation point (uDisT, object space) with a soft organic breakup.
+export const dissolveMask = /* glsl */ `
+float fsDisNoise(vec3 n){
+  vec3 q = n * 3.1 + vec3(5.2, 1.3, 2.7);
+  float v = sin(q.x * 1.7 + sin(q.y * 2.3)) + sin(q.y * 1.9 + sin(q.z * 2.1)) + sin(q.z * 2.2 + sin(q.x * 1.6));
+  return v * 0.1667 + 0.5;
+}
+float fsDissolveMask(vec3 n, vec3 toward){ return fsDisNoise(n) * 0.34 + (0.5 - 0.5 * dot(n, toward)) * 0.66; }
+`
+
+export const icons = /* glsl */ `
 float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
 float sdRBox(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
 float sdTri(vec2 p, vec2 p0, vec2 p1, vec2 p2){
@@ -79,14 +91,15 @@ float sdQuestion(vec2 p, float w){
   float dot_ = length(p - vec2(0.0, -0.62)) - (w + 0.02);
   return min(min(arc, stem) - w, dot_);
 }
-float sdCheck(vec2 p, float w){ return min(sdSeg(p, vec2(-0.62, 0.12), vec2(-0.12, -0.36)), sdSeg(p, vec2(-0.12, -0.36), vec2(0.78, 0.56))) - w; }
+// WEB-06.4: speech bubble (rounded box + tail), replacing the check mark
+float sdBubble(vec2 p){ return min(sdRBox(p - vec2(0.0, 0.12), vec2(0.92, 0.6), 0.3), sdTri(p, vec2(-0.5, -0.46), vec2(-0.18, -0.46), vec2(-0.66, -0.84))); }
 const vec2 PA = vec2(0.95, 0.62), PB = vec2(-0.95, 0.02), PC = vec2(0.05, -0.82), PF = vec2(-0.12, -0.12);
 
 float iconS(vec2 p, int k){
   if (k == 0) return sdQuestion(p * 0.9, 0.15) / 0.9;
   if (k == 1) return sdRBox(p, vec2(0.95, 0.66), 0.14);
   if (k == 2) return sdTri(p, PA, PB, PC);
-  return sdCheck(p, 0.2);
+  return sdBubble(p);
 }
 float iconD(vec2 p, int k){
   if (k == 0) return sdQuestion(p * 0.9, 0.11) / 0.9;
@@ -100,7 +113,10 @@ float iconD(vec2 p, int k){
     float fold = sdSeg(p, PA, PF) - 0.035;
     return max(tri, -fold);
   }
-  return sdCheck(p, 0.14);
+  // the bubble's raised panel with three message dots cut into it
+  float panel = sdRBox(p - vec2(0.0, 0.12), vec2(0.8, 0.48), 0.22);
+  float dots = min(min(length(p - vec2(-0.36, 0.12)), length(p - vec2(0.0, 0.12))), length(p - vec2(0.36, 0.12))) - 0.1;
+  return max(panel, -dots);
 }
 // Far edge of the outline along direction d (2D), found by marching in from outside.
 float farExit(vec2 d, int k){
@@ -130,14 +146,17 @@ uniform vec3 uShape;    // morph weights: x = Discover sparkle, y = Design gem, 
 uniform float uSpin;    // turns the gem so its facets catch the light
 uniform float uBreak;   // teleport: 0 = here, 1 = beamed away
 uniform float uFace;    // Deliver → work handoff: 0 = tumbling box, 1 = broad face square to the viewer
-uniform vec4 uIcon;     // contact icons, morph weights: x = question mark, y = email, z = send, w = check
+uniform vec4 uIcon;     // contact icons, morph weights: x = question mark, y = email, z = send, w = speech bubble
 uniform float uIconMix; // 0 = blob, 1 = icon
+uniform vec3 uPoke;     // WEB-06.3: the pointer, in the blob's object space
+uniform float uPokeAmt; // 0 = no response, 1 = full elastic dent
 varying float vFade;
 varying float vFlash;
 varying vec3 vNormal;
 varying vec3 vObjNormal;
 varying float vDisp;
 varying vec3 vObjPos;
+varying vec3 vDir;
 ${noise}
 ${icons}
 
@@ -204,6 +223,12 @@ float radius(vec3 p){
     ri = ri / max(wi, 0.001) * (1.0 + 0.025 * snoise(p * 1.6 + uTime * 0.5));
     r = mix(r, ri, uIconMix);
   }
+  // WEB-06.3: the surface gives way where the pointer comes close (a soft local dent), with a gentle bulge around it
+  if (uPokeAmt > 0.001) {
+    vec3 sp = p * r;
+    float d2 = dot(sp - uPoke, sp - uPoke);
+    r *= 1.0 - uPokeAmt * (0.3 * exp(-d2 / 0.22) - 0.06 * exp(-d2 / 0.9));
+  }
   return r;
 }
 
@@ -223,6 +248,7 @@ void main(){
   vDisp = (r0 - 1.0) / max(uDistort, 0.15);
   vObjNormal = dn;
   vObjPos = p0;
+  vDir = n;
   vNormal = normalize(normalMatrix * dn);
   vFade = 1.0;
 
@@ -278,9 +304,14 @@ varying vec3 vNormal;
 varying vec3 vObjNormal;
 varying float vDisp;
 varying vec3 vObjPos;
+varying vec3 vDir;
+uniform float uDissolve; // 0660 Digital Rebirth: 0 = whole, 1 = fully turned to dust
+uniform vec3 uDisT;      // object-space direction toward Sudo's formation point
+${dissolveMask}
 uniform vec4 uIcon;
 uniform float uIconMix;
 uniform float uInk; // Deliver → work handoff: 0 = purple material, 1 = code-window navy with a violet edge
+uniform float uLift; // WEB-06.4: contact symbols only — lighter, so they read on the dark contact ground (0 elsewhere)
 ${icons}
 
 void main(){
@@ -342,7 +373,45 @@ void main(){
     inked = mix(inked, vec3(0.93, 0.76, 0.98), topEdge * 0.55);
     col = mix(col, inked, uInk);
   }
+  col = mix(col, col * 1.45 + vec3(0.07, 0.04, 0.12), uLift);
+  // Digital Rebirth: the surface is cut away behind a luminous lavender front (the dust leaves exactly there)
+  if (uDissolve > 0.0) {
+    float e = uDissolve * 1.08 - fsDissolveMask(normalize(vDir), uDisT);
+    if (e > 0.0) discard;
+    col = mix(col, vec3(0.93, 0.86, 1.0), smoothstep(-0.06, 0.0, e) * 0.9);
+  }
   if (vFade < 0.01) discard;
   gl_FragColor = vec4(col, uOpacity * vFade);
+}
+`
+
+// WEB-06.4 refinement: the Contact symbol's material — the Blender-baked glossy matcap (public/blob/icon-matcap.webp),
+// the raised symbol on the front face lighter with a lit edge, the face around it a shade deeper, a soft violet rim.
+export const iconMatcapFragment = /* glsl */ `
+uniform sampler2D uMatcap;
+uniform float uOpacity;
+uniform vec4 uIcon;
+varying vec3 vNormal;
+varying vec3 vObjNormal;
+varying vec3 vObjPos;
+${icons}
+void main(){
+  vec3 N = normalize(vNormal);
+  vec3 col = texture2D(uMatcap, N.xy * 0.485 + 0.5).rgb;
+  if (uIcon.z < 0.5) { // the extruded tiles: a raised symbol on the front face (the paper plane is folded geometry)
+    vec2 q = vObjPos.xy;
+    float d = uIcon.x * iconD(q, 0) + uIcon.y * iconD(q, 1) + uIcon.w * iconD(q, 3);
+    float front = smoothstep(0.55, 0.9, normalize(vObjNormal).z);
+    float raised = 1.0 - smoothstep(-0.012, 0.012, d);
+    float edge = 1.0 - smoothstep(0.0, 0.03, abs(d));
+    col = mix(col, col * 0.74, front * (1.0 - raised));
+    col = mix(col, col * 1.22 + vec3(0.07, 0.05, 0.12), front * raised);
+    col += vec3(0.92, 0.88, 1.0) * edge * front * 0.22;
+  } else {
+    // paper: each folded facet takes its own shade (lit from above), crisp and a touch lighter than the tiles
+    col = col * (0.82 + 0.42 * max(normalize(vObjNormal).y, 0.0)) + vec3(0.04, 0.02, 0.07);
+  }
+  col += vec3(0.3, 0.17, 0.52) * pow(1.0 - clamp(N.z, 0.0, 1.0), 2.4) * 0.45;
+  gl_FragColor = vec4(col, uOpacity);
 }
 `

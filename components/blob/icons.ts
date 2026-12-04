@@ -1,8 +1,8 @@
-// Crisp 3D icons for the contact section: question mark, email, send, check.
+// Crisp 3D icons for the contact section: question mark, email, send, speech bubble (WEB-06.4: was a check mark).
 // Each is a flat outline extruded into a thick tile with rounded (bevelled) edges, in the same
 // coordinates as iconS / iconD in shaders.ts, so the raised detail on the front face lines up.
 
-import { ExtrudeGeometry, Shape, Vector2 } from 'three'
+import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Shape, Vector2 } from 'three'
 
 type P = [number, number]
 
@@ -86,23 +86,63 @@ function envelope(): Shape[] {
   return [roundedRect(0.95 - BEVEL, 0.66 - BEVEL, 0.12)]
 }
 
-function plane(): Shape[] {
-  // Inset triangle PA, PB, PC (see shaders.ts).
-  const A = new Vector2(0.95, 0.62), B = new Vector2(-0.95, 0.02), C = new Vector2(0.05, -0.82)
-  const g = A.clone().add(B).add(C).divideScalar(3)
-  const inset = (v: Vector2) => v.clone().sub(g).multiplyScalar(0.93).add(g)
-  return [new Shape([inset(A), inset(B), inset(C)])]
+// Sudo pass: a real folded paper plane (not a flat triangle): two wing panels meeting on a sharp centre crease in a V
+// (dihedral), each wing folded once more so its facets catch light differently, a narrow keel under the crease, and a
+// pointed nose. Built flat-shaded (non-indexed, one normal per facet), with a thin back face so it reads from any side.
+// Nose along +x; BlobScene flies it at a dynamic 3/4 angle with a bob and a tilt.
+function paperPlane(): BufferGeometry {
+  const N = [1.05, 0.02, 0], T = [-0.9, 0.0, 0]                     // nose, tail end of the centre crease
+  const WL = [-1.0, 0.44, 0.62], WR = [-1.0, 0.44, -0.62]            // wing tips (raised: a clear V dihedral)
+  const FL = [-0.97, 0.12, 0.28], FR = [-0.97, 0.12, -0.28]          // the second fold on each wing (a valley)
+  const K = [-0.9, -0.36, 0], KN = [0.32, -0.02, 0]                  // the keel under the crease
+  const tris: number[][][] = [
+    [N, FL, T], [N, WL, FL],         // left wing: inner panel, outer panel
+    [N, T, FR], [N, FR, WR],         // right wing
+    [KN, T, K],                      // keel (left face)
+  ]
+  const thick = 0.018
+  const pos: number[] = []
+  for (const t of tris) {
+    const [a, b, c] = t as [number[], number[], number[]]
+    // facet normal (for the back face offset)
+    const u = [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!], v = [c[0]! - a[0]!, c[1]! - a[1]!, c[2]! - a[2]!]
+    const n = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!]
+    const l = Math.hypot(n[0]!, n[1]!, n[2]!) || 1
+    const o = n.map((q) => (q / l) * thick)
+    pos.push(...a, ...b, ...c)
+    pos.push(...[a, c, b].flatMap((q) => [q[0]! - o[0]!, q[1]! - o[1]!, q[2]! - o[2]!]))
+  }
+  const g = new BufferGeometry()
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3))
+  g.computeVertexNormals()
+  return g
 }
 
-function check(): Shape[] {
-  return [strokeShape([[-0.62, 0.12], [-0.12, -0.36], [0.78, 0.56]], 0.2 - BEVEL)]
+function bubble(): Shape[] {
+  // One outline (rounded box with its tail drawn into the path, so no faces overlap); same as sdBubble in shaders.ts.
+  const hw = 0.92 - BEVEL, hh = 0.6 - BEVEL, r = 0.3, cy = 0.12, by = cy - hh, ty = cy + hh
+  const s = new Shape()
+  s.moveTo(-hw + r, by)
+  s.lineTo(-0.5, by)
+  s.lineTo(-0.66 + BEVEL * 0.4, -0.84 + BEVEL)
+  s.lineTo(-0.18, by)
+  s.lineTo(hw - r, by)
+  s.quadraticCurveTo(hw, by, hw, by + r)
+  s.lineTo(hw, ty - r)
+  s.quadraticCurveTo(hw, ty, hw - r, ty)
+  s.lineTo(-hw + r, ty)
+  s.quadraticCurveTo(-hw, ty, -hw, ty - r)
+  s.lineTo(-hw, by + r)
+  s.quadraticCurveTo(-hw, by, -hw + r, by)
+  return [s]
 }
 
 const DEPTH = 0.42
 
-/** The four icon geometries, in the order the shader uses: question, email, send, check. */
-export function buildIconGeometries(): ExtrudeGeometry[] {
-  return [questionMark(), envelope(), plane(), check()].map((shapes) => {
+/** The four icon geometries, in the order the shader uses: question, email, send (the paper plane), speech bubble. */
+export function buildIconGeometries(): BufferGeometry[] {
+  return [questionMark(), envelope(), null, bubble()].map((shapes) => {
+    if (!shapes) return paperPlane()
     const g = new ExtrudeGeometry(shapes, {
       depth: DEPTH,
       bevelEnabled: true,

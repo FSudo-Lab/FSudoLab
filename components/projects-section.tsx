@@ -63,8 +63,10 @@ export function ProjectsSection() {
       const st = sec.style
       // Midnight navy → warm white. The colour is painted by BlobStage's band layer (under the
       // blob canvas, so the 3D box stays visible); it re-reads data-bg on every scroll.
-      const navy = Math.round((1 - band(0.2, 0.4, p)) * 100)
-      sec.dataset.bg = navy >= 100 ? '#11142f' : navy <= 0 ? c.bg : `color-mix(in oklab, #11142f ${navy}%, ${c.bg})`
+      // WEB-06.1: below 1024px the Deliver box is hidden or already beamed away, so the night-violet stage would be
+      // empty; those screens go straight to the project on ivory
+      const navy = window.innerWidth < 1024 ? 0 : Math.round((1 - band(0.2, 0.4, p)) * 100)
+      sec.dataset.bg = navy >= 100 ? '#150E24' : navy <= 0 ? c.bg : `color-mix(in oklab, #150E24 ${navy}%, ${c.bg})` // WEB-06.1: night violet
       st.setProperty('--frame', band(0.36, 0.44, p).toFixed(3))
       st.setProperty('--edge', (1 - band(0.42, 0.62, p)).toFixed(3))
       st.setProperty('--code', (1 - band(0.55, 0.62, p)).toFixed(3))
@@ -93,7 +95,7 @@ export function ProjectsSection() {
   const text = useMemo(() => (
     <div className={pin ? 'work-text' : ''}>
       <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#a329c8]">{c.chapter}</p>
-      <h2 className="mt-5 text-5xl font-semibold leading-[0.98] tracking-[-0.05em] text-[#11142f] sm:text-6xl lg:text-7xl">{c.project}</h2>
+      <h2 className="fs-display mt-5 text-5xl font-semibold leading-[0.98] tracking-[-0.045em] text-[#0B0912] sm:text-6xl lg:text-7xl">{c.project}</h2>
       <span className="mt-5 inline-flex rounded-full border border-[#e2d9ec] bg-white/80 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#6b2a91]">{c.tag}</span>
       <p className="mt-5 max-w-md text-lg leading-7 text-[#5a5b70]">{c.summary}</p>
       {c.link && (
@@ -124,7 +126,7 @@ export function ProjectsSection() {
     <section
       ref={ref}
       id="projects"
-      data-bg={pin ? '#11142f' : c.bg}
+      data-bg={pin ? '#150E24' : c.bg}
       data-bg-end={c.bg}
       data-theme="light"
       data-handoff={pin ? 'on' : 'off'}

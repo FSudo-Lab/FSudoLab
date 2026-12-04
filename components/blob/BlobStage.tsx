@@ -74,8 +74,10 @@ export function BlobStage() {
         const blend = !!prev && prev !== color
         const t = top - (blend ? SEAM / 2 : 0)
         const h = height + (blend ? SEAM / 2 : 0)
+        // WEB-06.1: the blend passes through the brand violet (a "dusk"), so light-to-dark seams never turn grey.
+        const mid = (a: number, v: number) => `color-mix(in oklab, color-mix(in oklab, ${prev} ${a}%, ${color}) ${100 - v}%, #7136D0)`
         const bg = blend
-          ? `linear-gradient(to bottom, ${prev} 0, color-mix(in oklab, ${prev} 80%, ${color}) ${SEAM * 0.25}px, color-mix(in oklab, ${prev} 50%, ${color}) ${SEAM * 0.5}px, color-mix(in oklab, ${prev} 20%, ${color}) ${SEAM * 0.75}px, ${color} ${SEAM}px)`
+          ? `linear-gradient(to bottom, ${prev} 0, ${mid(80, 6)} ${SEAM * 0.25}px, ${mid(50, 14)} ${SEAM * 0.5}px, ${mid(20, 6)} ${SEAM * 0.75}px, ${color} ${SEAM}px)`
           : color
         const css = `position:absolute;left:0;right:0;top:${t}px;height:${h}px;background:${bg}`
         if (band.style.cssText !== css) band.style.cssText = css
@@ -84,7 +86,9 @@ export function BlobStage() {
     const build = () => {
       frame = 0
       // Only sections actually on the page (the intro removes itself once it has played).
-      const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-bg]')).filter((el) => el.offsetParent !== null)
+      // 0660: a pinned section (Products) is fixed while pinned; its pin spacer holds its place and full scroll length
+      const boxOf = (el: HTMLElement) => (el.parentElement?.classList.contains('pin-spacer') ? el.parentElement : el)
+      const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-bg]')).filter((el) => boxOf(el).offsetParent !== null)
       // Collapse first so the layer never props the page up at an old, taller height.
       layer.style.height = '0px'
       layer.style.height = `${document.documentElement.scrollHeight}px`
@@ -92,9 +96,9 @@ export function BlobStage() {
       while (layer.children.length > sections.length) layer.lastElementChild?.remove()
       // Colour changes between chapters are long, eased blends that straddle the boundary
       // (starting half a blend inside the previous chapter), not a band at the next one's top.
-      SEAM = Math.round(Math.min(320, Math.max(180, window.innerHeight * 0.3)))
+      SEAM = Math.round(Math.min(96, Math.max(64, window.innerHeight * 0.08))) // WEB-06.1: short, crisp seams
       geo = sections.map((el) => {
-        const r = el.getBoundingClientRect()
+        const r = boxOf(el).getBoundingClientRect()
         return { el, top: r.top + window.scrollY, height: r.height }
       })
       paint()
@@ -204,9 +208,11 @@ export function BlobStage() {
   )
 }
 
-/** Lightweight fallback: the CSS signature blob, still gliding between the same anchors. */
+/** Lightweight fallback: the CSS signature blob, still gliding between the same anchors. WEB-06.4: where the pose
+ *  says mascot (mc), a still of the mascot (rendered in Blender) takes its place, staged like the WebGL handoff. */
 function CssBlob() {
   const ref = useRef<HTMLDivElement>(null)
+  const imgRef = useRef<HTMLImageElement>(null)
   useEffect(() => {
     const pose = { ...DEFAULT_POSE }
     const cur = { ...DEFAULT_POSE }
@@ -222,18 +228,32 @@ function CssBlob() {
       cur.y += (pose.y - cur.y) * k
       cur.s += (pose.s - cur.s) * k
       cur.o += (pose.o - cur.o) * k
+      cur.mc += (pose.mc - cur.mc) * k
       const r = (cur.s * Math.min(W * 0.95, H)) / 2
       const el = ref.current
       if (el) {
         el.style.left = `${((cur.x + 1) / 2) * W - r}px`
         el.style.top = `${((1 - cur.y) / 2) * H - r}px`
         el.style.width = el.style.height = `${r * 2}px`
-        el.style.opacity = String(cur.o)
+        el.style.opacity = String(cur.o * (1 - Math.min(1, cur.mc * 2)))
+      }
+      const img = imgRef.current
+      if (img) {
+        img.style.left = `${((cur.x + 1) / 2) * W - r * 1.1}px`
+        img.style.top = `${((1 - cur.y) / 2) * H - r * 1.1}px`
+        img.style.width = img.style.height = `${r * 2.2}px`
+        img.style.opacity = String(cur.o * Math.max(0, (cur.mc - 0.5) * 2))
       }
       frame = requestAnimationFrame(tick)
     }
     tick()
     return () => cancelAnimationFrame(frame)
   }, [])
-  return <div ref={ref} className="hero-blob hero-blob-one" style={{ zIndex: 0 }} />
+  return (
+    <>
+      <div ref={ref} className="hero-blob hero-blob-one" style={{ zIndex: 0 }} />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img ref={imgRef} src="/blob/sudo-still.webp" alt="" width={560} height={560} className="absolute object-contain" style={{ opacity: 0 }} />
+    </>
+  )
 }

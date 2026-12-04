@@ -9,11 +9,13 @@
 // membrane opens onto it. Scrolling back up plays it all in reverse; nothing navigates or reloads.
 //
 // Chapter 00, The Awakening (WEB-04): the page opens in near-black while the world loads (no loader, no wait);
-// a violet heartbeat (62 BPM, double beat) pulses while the visitor is idle; the first scroll opens an eye,
-// the camera dives into its pupil and emerges into the dimension. Optional procedural heartbeat sound.
+// a violet heartbeat (62 BPM, double beat) pulses while the visitor is idle; the first scroll swells an organic violet
+// orb over the view (the website's jump-transition language) that opens onto the dimension (WEB-06.2; the WEB-04 eye
+// is removed, recoverable from git history). Optional procedural heartbeat sound.
 //
 // Scroll budget: 380svh desktop / 330svh phones from the first frame to the settled website.
 // Skip intro = a jump link to #top (the team's JumpTransition). Enter website = a 1.3 s glide.
+// Sudo pass: once handed over it is removed by IntroGate (no scrolling back into it); "Replay intro" plays it again.
 // Play = drives the native scroll through the compositions; any wheel, touch or key stops it.
 // Reduced motion: one still frame at the gateway, no scrub, no overlap. No WebGL: a CSS backdrop.
 
@@ -44,15 +46,16 @@ const POINTS = CHAPTERS.map((c) => c.at / LEN)
  * must stay opt-in and fall silent before the showcase film (its voice-over) can play.
  */
 export const DIMENSION_AUDIO_CUES = [
-  { id: 'ambience', p: 0, note: 'heartbeat (idle, chapter 00) blending into the dimension ambience + wind as the eye opens' },
-  { id: 'eye', p: 0.012, note: 'first scroll: the eye begins to open (soft airy swell)' },
-  { id: 'transition', p: 0.081, note: 'the camera dives into the pupil and emerges (spatial whoosh)' },
+  { id: 'ambience', p: 0, note: 'heartbeat (idle, chapter 00) blending into the dimension ambience + wind as the veil opens' },
+  { id: 'swell', p: 0.012, note: 'first scroll: the violet orb begins to swell over the view (soft airy swell)' },
+  { id: 'unveil', p: 0.081, note: 'the orb opens from its centre onto the dimension (spatial whoosh)' },
   { id: 'awakened', p: 0.194, note: 'chapter 01: the world (deep resonance, wind, sparse glints)' },
   { id: 'lamp', p: -1, note: 'scene event per colonnade row as it wakes/settles (soft electrical ignition, panned)' },
   { id: 'fragments', p: 0.414, note: 'logo shards leave their resting places (staggered whooshes)' },
   { id: 'rings', p: 0.444, note: 'rings leave their orbits; they lock at p 0.661' },
   { id: 'shard', p: -1, note: 'scene event per shard locking home (metallic tick, panned)' },
   { id: 'assembled', p: 0.661, note: 'official F mark complete (harmonic, metallic resolution; no impact)' },
+  { id: 'absorb', p: 0.716, note: 'the assembled F breaks into fragments and dust drawn inward into the portal (inward suction, soft descending hum)' },
   { id: 'enter', p: 0.7284, note: 'camera travels into the portal (deep reverse swell); entry layer continuous (j 0.66-0.86)' },
   { id: 'immerse', p: 0.8642, note: 'purple energy fills the view (soft fluid bloom); immersion layer continuous (j 0.84-0.95)' },
   { id: 'reveal', p: 0.9278, note: 'pull back from inside the original blob (soft cinematic impact)' },
@@ -89,6 +92,7 @@ export function DimensionIntro() {
   const [gl, setGl] = useState<'pending' | 'on' | 'off'>('pending')
   const [loaded, setLoaded] = useState(false)
   const [sound, setSound] = useState(false)
+  const toggleRef = useRef<(() => void) | null>(null)
   const audio = useRef<CinemaAudio | null>(null)
   const live = useRef<{ clock: () => number; aw: number; progress: number; j: number; check: boolean }>({ clock: () => 0, aw: 0, progress: 0, j: 0, check: false })
 
@@ -96,6 +100,8 @@ export function DimensionIntro() {
     const root = rootRef.current!
     const canvas = canvasRef.current!
     const html = document.documentElement
+    // Sudo pass: already seen this session (IntroGate) → do not load the world; the gate removes this section
+    if (html.dataset.intro === 'done') return
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     setMode(reduced ? 'still' : 'motion')
 
@@ -225,11 +231,20 @@ export function DimensionIntro() {
     }
 
     // The website's chrome stays hidden from the first frame until the visitor emerges.
+    // Also follows the real scroll position (deep links like /#about can scroll after this runs), so the website's
+    // navbar never stays hidden outside the intro.
+    const syncDimension = () => {
+      if (window.scrollY >= (root.offsetHeight - window.innerHeight) * 0.99) html.dataset.dimension = 'off'
+    }
     html.dataset.dimension = window.scrollY < (root.offsetHeight - window.innerHeight) * 0.99 ? 'on' : 'off'
+    window.addEventListener('scroll', syncDimension, { passive: true })
+    const syncT = window.setTimeout(syncDimension, 300)
+    cleanups.push(() => { window.removeEventListener('scroll', syncDimension); window.clearTimeout(syncT) })
 
     // ── Scroll choreography ─────────────────────────────────────────────────────────────────────
     let revert: (() => void) | null = null
     let quietUntil = 0
+    let userInput = false
     let playTl: { kill: () => void } | null = null
     let arrived = false
     let lastP = 0
@@ -348,7 +363,8 @@ export function DimensionIntro() {
                   // Directional: rest on a composition you are already at, otherwise settle on the
                   // next one in the direction you scrolled. Quiet while Play or Enter is gliding.
                   snapTo: (value: number, self?: ScrollTrigger) => {
-                    if (playTl || performance.now() < quietUntil) return self?.progress ?? value
+                    // never snap before the visitor's own input (a deep link or restored scroll must stay put)
+                    if (!userInput || playTl || performance.now() < quietUntil) return self?.progress ?? value
                     const near = POINTS.find((p) => Math.abs(p - value) < 0.006)
                     if (near !== undefined) return near
                     return (self?.direction ?? 1) > 0
@@ -395,7 +411,7 @@ export function DimensionIntro() {
             onRefresh: (self) => { info = { start: self.start, end: self.end } },
           },
         })
-        // Chapter 00: the awakening (eye opens, dive into the pupil, emergence), then the world's journey.
+        // Chapter 00: the awakening (violet orb swells, opens onto the dimension), then the world's journey.
         tl.to(aw, { v: 1, duration: AWAKE }, 0)
         tl.to('.dim-dark', { autoAlpha: 0, duration: 1.5 }, 0.6) // the CSS darkness (seen only without WebGL)
         tl.to('.dim-cue', { autoAlpha: 0, duration: 0.4 }, 0.08)
@@ -470,9 +486,26 @@ export function DimensionIntro() {
         setPlaying(true)
       }
       ScrollTrigger.refresh()
+      // "Replay intro" (IntroGate): play the whole introduction through by itself, from the top
+      // (0660: no automatic Play any more: the replay lands on the pitch-black opening and the visitor scrolls or presses
+      // Play; the visitor's sound choice from this session comes back on)
+      if (html.dataset.intro === 'replay') {
+        delete html.dataset.intro
+        window.scrollTo(0, 0)
+        try { if (sessionStorage.getItem('fs-intro-sound') === '1') toggleRef.current?.() } catch { /* private mode */ }
+      }
+      // A link to a website section (e.g. /#about) lands on that section, even if the page scrolled before the
+      // intro's layout and timeline were ready.
+      let target: HTMLElement | null = null
+      try { target = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null } catch { /* malformed hash */ }
+      // only if the visitor has not started scrolling meanwhile
+      if (target && !root.contains(target) && !userInput) requestAnimationFrame(() => target.scrollIntoView({ behavior: 'instant' as ScrollBehavior }))
     })
 
     // Any manual input stops Play.
+    const markInput = () => { userInput = true }
+    ;(['wheel', 'touchstart', 'keydown', 'pointerdown'] as const).forEach((n) => window.addEventListener(n, markInput, { passive: true, once: true }))
+    cleanups.push(() => (['wheel', 'touchstart', 'keydown', 'pointerdown'] as const).forEach((n) => window.removeEventListener(n, markInput)))
     const stopOnInput = (e: Event) => {
       if (!playTl) return
       if (e.type === 'keydown' && !['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', ' ', 'Home', 'End'].includes((e as KeyboardEvent).key)) return
@@ -501,6 +534,7 @@ export function DimensionIntro() {
   // never waits for it.
   const toggleSound = () => {
     const next = !sound
+    try { sessionStorage.setItem('fs-intro-sound', next ? '1' : '0') } catch { /* private mode */ }
     if (next && !audio.current) {
       try { audio.current = createCinemaAudio(live.current.clock, { check: live.current.check }) } catch { return }
     }
@@ -508,6 +542,7 @@ export function DimensionIntro() {
     audio.current?.update({ aw: live.current.aw, p: live.current.progress, j: live.current.j })
     setSound(next)
   }
+  toggleRef.current = toggleSound
 
   return (
     <section
@@ -527,7 +562,7 @@ export function DimensionIntro() {
           ref={canvasRef}
           className="dim-canvas"
           role="img"
-          aria-label="In darkness, a soft violet light pulses like a heartbeat. An eye opens on a violet iris, and the view passes through its pupil into a vast dimension: a polished graphite plain, monumental slabs and a colonnade whose warm lamps wake as you pass, toward a glowing gateway framed by three rings. Fragments of the FSudoLab logo assemble into the complete logo inside the gateway; the portal's violet energy then contracts into a soft, elastic violet form that becomes the FSudoLab blob as the website appears around it."
+          aria-label="In darkness, a soft violet light pulses like a heartbeat. A violet glow swells across the view and opens onto a vast dimension: a polished graphite plain, monumental slabs and a colonnade whose warm lamps wake as you pass, toward a glowing gateway framed by three rings. Fragments of the FSudoLab logo assemble into the complete logo inside the gateway, then break into fragments and dust that are drawn into the portal; its violet energy then contracts into a soft, elastic violet form that becomes the FSudoLab blob as the website appears around it."
         />
         <div className="dim-vignette" aria-hidden="true" />
         <div className="dim-grain" aria-hidden="true" />

@@ -166,7 +166,8 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
   scene.add(sky)
 
   // ── Lights ──────────────────────────────────────────────────────────────────────────────────
-  scene.add(new THREE.HemisphereLight(0x2c2142, 0x050408, 0.5))
+  // 0650: the weak violet fill directional is folded into the hemisphere (one light less per lit fragment)
+  scene.add(new THREE.HemisphereLight(0x332650, 0x050408, 0.56))
   const rim = new THREE.DirectionalLight(0x9a73ff, 2.4)
   rim.position.set(30, 70, -460)
   rim.target.position.set(0, 0, 0)
@@ -174,9 +175,6 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
   const top = new THREE.DirectionalLight(0xe8bc7c, 0.8) // champagne key: warm edges against the violet energy
   top.position.set(-40, 200, -60)
   scene.add(top)
-  const fill = new THREE.DirectionalLight(0x8f7ad6, 0.22)
-  fill.position.set(-60, 20, 120)
-  scene.add(fill)
   const gateLight = new THREE.PointLight(0xb08cff, 5200, 0, 1.75)
   gateLight.position.copy(GATE).add(new THREE.Vector3(0, -6, 6))
   scene.add(gateLight)
@@ -273,6 +271,9 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
   plinths.push({ p: new THREE.Vector3(17.5, 0, -34 - (ROWS - 1) * 6.75), s: new THREE.Vector3(7, 1.4, ROWS * 13.5 + 8) })
   // WEB-05: the seams are the colonnade's lamps (4 strips per row), coloured per instance as they react.
   const lampStrips = instanced(unitBox, seamMat, seams)
+  // 0660: each lamp strip sits in a machined holder at both ends (the torch reads as a fitting, not a floating line)
+  const holders = seams.flatMap((sm) => [0, 1].map((e) => ({ p: new THREE.Vector3(sm.p.x, sm.p.y + (e ? sm.s.y : 0) - 0.35, sm.p.z), s: new THREE.Vector3(0.9, 0.7, 0.9) })))
+  scene.add(instanced(unitBox, gateMetal, holders))
   for (let k = 0; k < seams.length; k++) lampStrips.setColorAt(k, new THREE.Color('#2a2236'))
   // Warm pools of light on the polished floor beside each row (additive, no real light needed).
   const poolTex = (() => {
@@ -300,6 +301,61 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
   pools.instanceMatrix.needsUpdate = true
   pools.computeBoundingSphere()
   scene.add(pools)
+  // 0660: soft contact shadows where the pillars meet the polished floor (one cheap darkening quad per pillar)
+  const shadowMat = keep(new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: poolTex, transparent: true, opacity: 0.6, depthWrite: false, fog: false }))
+  const contact = new THREE.InstancedMesh(poolGeo, shadowMat, rowZ.length * 2)
+  rowZ.forEach((z, i) => {
+    for (const [k, side] of [[0, -1], [1, 1]] as const) {
+      m4.compose(new THREE.Vector3(side * (17.5 + Math.sin(i * 0.5) * 0.6), 0.05, z), new THREE.Quaternion(), new THREE.Vector3(9, 1, 16))
+      contact.setMatrixAt(i * 2 + k, m4)
+    }
+  })
+  contact.instanceMatrix.needsUpdate = true
+  contact.computeBoundingSphere()
+  contact.renderOrder = -1
+  scene.add(contact)
+  // 0650: the lamps' glow: a soft camera-facing halo around each row's lamp strips, coloured per instance with the
+  // lamp's activity (cheap additive quads instead of more real lights)
+  const haloMat = keep(new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+    vertexShader: /* glsl */ `
+      varying vec2 vUv; varying vec3 vCol;
+      void main(){
+        vUv = uv;
+        vCol = vec3(1.0);
+        #ifdef USE_INSTANCING_COLOR
+        vCol = instanceColor;
+        #endif
+        vec4 c = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        vec2 sz = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));
+        c.xy += position.xy * sz;
+        gl_Position = projectionMatrix * c;
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv; varying vec3 vCol;
+      void main(){
+        vec2 p = vUv * 2.0 - 1.0;
+        float core = exp(-p.x * p.x * 90.0) * (1.0 - smoothstep(0.5, 0.95, abs(p.y)));
+        float soft = exp(-(p.x * p.x * 9.0 + p.y * p.y * 2.6));
+        float a = core * 0.45 + soft * 0.4;
+        gl_FragColor = vec4(vCol * a, a);
+      }`,
+  }))
+  const haloGeo = keep(new THREE.PlaneGeometry(1, 1))
+  const halos = new THREE.InstancedMesh(haloGeo, haloMat, rowZ.length * 2)
+  rowZ.forEach((z, i) => {
+    const h = 66 + Math.sin(i * 0.9) * 6 + i * 1.1
+    for (const [k, side] of [[0, -1], [1, 1]] as const) {
+      const x = side * (17.5 + Math.sin(i * 0.5) * 0.6) - side * 1.68
+      m4.compose(new THREE.Vector3(x, 1.5 + h * 0.4, z), new THREE.Quaternion(), new THREE.Vector3(12, h * 1.05, 1))
+      halos.setMatrixAt(i * 2 + k, m4)
+      halos.setColorAt(i * 2 + k, new THREE.Color(0, 0, 0))
+    }
+  })
+  halos.instanceMatrix.needsUpdate = true
+  halos.computeBoundingSphere()
+  halos.frustumCulled = false
+  scene.add(halos)
   scene.add(instanced(unitBox, graphite, pillars), lampStrips, instanced(unitBox, graphite, lintels), instanced(unitBox, graphiteDark, plinths))
 
   // ── Chapter 3: the gateway, its stairs, and three segmented rings ──────────────────────────
@@ -446,16 +502,34 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
   }
 
   // Ground mist and the gateway's reflection on the polished floor.
+  // 0650: the mist catches the light: warm where the active lamp rows are (the torches' scattering), violet toward
+  // the gateway, and a little denser in the colonnade, thinning with distance (tasteful, never a wall)
+  const lampXZ = [new THREE.Vector4(), new THREE.Vector4()] // x, z, intensity 0..1
   const mistMat = additive(/* glsl */ `
-    varying vec2 vUv; varying vec3 vW; uniform float uTime;
+    varying vec2 vUv; varying vec3 vW; uniform float uTime, uGate;
+    uniform vec4 uLamp[2];
     ${NOISE}
     void main(){
-      float n = fbm(vW.xz * 0.012 + vec2(uTime * 0.012, -uTime * 0.02));
+      vec2 drift = vec2(uTime * 0.012, -uTime * 0.02);
+      float n = fbm(vW.xz * 0.012 + drift);
       float d = length(vW.xz - cameraPosition.xz);
-      float a = smoothstep(0.35, 0.85, n) * smoothstep(520.0, 80.0, d) * smoothstep(4.0, 30.0, d) * 0.11;
-      gl_FragColor = vec4(vec3(0.42, 0.28, 0.78) * a, a);
-    }`, { uTime: { value: 0 } })
+      float base = smoothstep(0.32, 0.85, n) * smoothstep(520.0, 80.0, d) * smoothstep(4.0, 30.0, d);
+      vec3 col = vec3(0.42, 0.28, 0.78) * base * 0.15;
+      // warm light scattering in the mist around the lit rows
+      vec3 warm = vec3(0.0);
+      for (int i = 0; i < 2; i++) {
+        vec2 q = (vW.xz - uLamp[i].xy) / vec2(26.0, 18.0);
+        warm += vec3(0.91, 0.72, 0.47) * exp(-dot(q, q)) * uLamp[i].z;
+      }
+      col += warm * (0.3 + 0.7 * smoothstep(0.25, 0.8, n)) * 0.34 * smoothstep(3.0, 18.0, d);
+      // the gateway's violet glow pooling in the mist ahead
+      vec2 g = (vW.xz - vec2(0.0, ${GATE.z.toFixed(1)})) / vec2(70.0, 90.0);
+      col += vec3(0.55, 0.38, 1.0) * exp(-dot(g, g)) * smoothstep(0.3, 0.8, n) * 0.12 * uGate;
+      float a = max(col.r, max(col.g, col.b));
+      gl_FragColor = vec4(col, a);
+    }`, { uTime: { value: 0 }, uGate: { value: 0.5 }, uLamp: { value: lampXZ } })
   const mistGeo = keep(new THREE.PlaneGeometry(1600, 1600))
+  // (two layers, both well below the camera: a plane near eye height reads as a hard line across the view)
   for (const y of low ? [2.2] : [1.4, 5.5]) {
     const mist = new THREE.Mesh(mistGeo, mistMat)
     mist.rotation.x = -Math.PI / 2
@@ -595,8 +669,12 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
         '#endif',
       ].join('\n'))
   }
-  type Shard = { mesh: THREE.Mesh; home: THREE.Vector3; S: THREE.Vector3; C: THREE.Vector3; Sq: THREE.Quaternion; axis: THREE.Vector3; spin: number; a: number; b: number; phase: number }
+  type Shard = { mesh: THREE.Mesh; home: THREE.Vector3; S: THREE.Vector3; C: THREE.Vector3; Sq: THREE.Quaternion; axis: THREE.Vector3; spin: number; a: number; b: number; phase: number; ad?: number; sw?: number; absQ?: THREE.Quaternion }
   const shards: Shard[] = []
+  // WEB-06.2: where the portal draws the F in (the energy's centre, just behind the membrane, which hides the last of it)
+  const ABSORB_C = LOGO_HOME.clone().add(new THREE.Vector3(0, 0, -6.5))
+  let absorbMat: THREE.ShaderMaterial | null = null
+  let absorbDust: THREE.Points | null = null
   if (opts.fragments !== false) {
     try {
       const built = await buildLogoShards({ count: low ? 9 : 14, height: LOGO_H, depth: LOGO_H * 0.025, check: opts.check })
@@ -622,6 +700,77 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
         shards[i].a = 0.3 + 0.12 * (rank / Math.max(1, order.length - 1))
         shards[i].b = Math.min(0.6, shards[i].a + 0.2 + 0.03 * fr())
       })
+      // WEB-06.2 absorption: outer pieces are drawn in first; every piece swirls the same way (the portal's spin)
+      // on its own curve, and turns to its own resting angle as it shrinks into the energy.
+      const maxR = Math.max(...shards.map((sh) => Math.hypot(sh.home.x, sh.home.y)), 1)
+      shards.forEach((sh) => {
+        const r = Math.hypot(sh.home.x, sh.home.y) / maxR
+        sh.ad = 0.32 * (1 - r) + 0.06 * fr()
+        sh.sw = 1.7 + 0.9 * fr()
+        sh.absQ = new THREE.Quaternion().setFromEuler(new THREE.Euler((fr() - 0.5) * 3.2, (fr() - 0.5) * 3.2, (fr() - 0.5) * 3.2))
+      })
+      // Fine luminous dust sampled on the logo's own surface (random points on the shards' triangles), so the F
+      // visibly breaks into it; each mote follows its own inward curl into the portal.
+      const N = low ? 380 : 900
+      const home = new Float32Array(N * 3)
+      const seed = new Float32Array(N * 4)
+      const tri = new THREE.Triangle()
+      const pa = new THREE.Vector3(), pb = new THREE.Vector3(), pc = new THREE.Vector3(), pt = new THREE.Vector3()
+      for (let i = 0; i < N; i++) {
+        const sh = shards[i % shards.length]
+        const g = sh.mesh.geometry as THREE.BufferGeometry
+        const P = g.getAttribute('position') as THREE.BufferAttribute
+        const I = g.getIndex()
+        const triCount = Math.floor((I ? I.count : P.count) / 3)
+        const k = Math.floor(fr() * triCount) * 3
+        const ia = I ? I.getX(k) : k, ib = I ? I.getX(k + 1) : k + 1, ic = I ? I.getX(k + 2) : k + 2
+        tri.set(pa.fromBufferAttribute(P, ia), pb.fromBufferAttribute(P, ib), pc.fromBufferAttribute(P, ic))
+        let u1 = fr(), u2 = fr()
+        if (u1 + u2 > 1) { u1 = 1 - u1; u2 = 1 - u2 }
+        pt.copy(pa).addScaledVector(pb.sub(pa), u1).addScaledVector(pc.sub(pa), u2).add(sh.home)
+        home.set([pt.x, pt.y, pt.z], i * 3)
+        const r = Math.min(1, Math.hypot(pt.x, pt.y) / maxR) // surface points can lie beyond the outermost shard centre
+        seed.set([0.4 * (1 - r) + 0.08 * fr(), fr(), fr(), fr()], i * 4) // delay, curl, size, phase
+      }
+      const g = keep(new THREE.BufferGeometry())
+      g.setAttribute('position', new THREE.BufferAttribute(home, 3))
+      g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4))
+      absorbMat = keep(new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+        uniforms: { uA: { value: 0 }, uTime: { value: 0 }, uPx: { value: 1 }, uC: { value: ABSORB_C.clone() }, uHome: { value: LOGO_HOME.clone() } },
+        vertexShader: /* glsl */ `
+          attribute vec4 aSeed; uniform float uA, uTime, uPx; uniform vec3 uC, uHome; varying float vA; varying float vHot;
+          void main(){
+            float d = clamp((uA - aSeed.x) / 0.52, 0.0, 1.0); // largest delay is 0.48: every mote completes by uA = 1
+            float e = d * d * (3.0 - 2.0 * d);
+            vec2 rel = (uHome.xy + position.xy) - uC.xy;
+            float ang = pow(d, 1.15) * (2.3 + 1.4 * aSeed.y);      // one swirl direction: inward attraction
+            float rad = pow(1.0 - e, 1.45);
+            float cs = cos(ang), sn = sin(ang);
+            vec2 xy = mat2(cs, sn, -sn, cs) * rel * rad;
+            xy += vec2(sin(uTime * 0.9 + aSeed.w * 6.283), cos(uTime * 0.7 + aSeed.w * 9.0)) * 0.35 * (1.0 - e) * e * 4.0;
+            float z = mix(uHome.z + position.z, uC.z, pow(e, 1.7));
+            vec4 mv = modelViewMatrix * vec4(uC.xy + xy, z, 1.0);
+            gl_Position = projectionMatrix * mv;
+            gl_PointSize = uPx * (1.2 + aSeed.z * 2.2) * (1.0 - 0.4 * e) * (150.0 / max(-mv.z, 1.0));
+            vA = smoothstep(0.0, 0.12, d) * (1.0 - smoothstep(0.82, 1.0, d));
+            vHot = e;
+          }`,
+        fragmentShader: /* glsl */ `
+          varying float vA; varying float vHot;
+          void main(){
+            float r = length(gl_PointCoord - 0.5);
+            float a = smoothstep(0.5, 0.0, r) * vA;
+            // bright motes (they cross the portal's bright energy): white with a warm champagne trace, cooling to lavender in the core
+            vec3 c = mix(vec3(1.0, 0.95, 0.86), vec3(0.86, 0.80, 1.0), vHot);
+            float core = smoothstep(0.22, 0.0, r);
+            gl_FragColor = vec4(c * (a * 0.9 + core * vA * 0.8), a);
+          }`,
+      }))
+      absorbDust = new THREE.Points(g, absorbMat)
+      absorbDust.frustumCulled = false
+      absorbDust.visible = false
+      scene.add(absorbDust)
     } catch { /* the logo is an enhancement: the world still renders without it */ }
   }
   const keyLight = new THREE.SpotLight(0xe8bc7c, 0, 0, 0.2, 0.75, 2)
@@ -641,98 +790,88 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
   const tmp = new THREE.Vector3()
   const logoPos = new THREE.Vector3()
 
-  // ── WEB-04: Chapter 00, The Awakening (an eye pass drawn by the same renderer) ─────────────
-  // A full-screen procedural shader over the world: pitch black with the violet heartbeat glow; an almond
-  // aperture opens on a violet iris (radial fibres, crypts, collarette, limbal ring, dark sclera, corneal
-  // highlights). The camera then pushes into the pupil, which becomes a window: through it the world camera
-  // pulls back out of the colonnade, whose converging perspective continues the iris's radial fibres, and the
-  // pupil's reflected glow becomes the gateway's glow at the vanishing point.
-  const eyeScene = new THREE.Scene()
-  const eyeCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
-  const eyeMat = keep(new THREE.ShaderMaterial({
+  // ── WEB-06.2: Chapter 00, The Awakening: an organic violet veil (replaces the WEB-04 eye) ──────
+  // A full-screen pass over the world, in the visual language of the website's jump transition (a soft violet
+  // orb that swells to cover the screen, then melts away): pitch black with the idle violet heartbeat glow; on the
+  // first scroll a violet orb with a living, blob-like edge swells from the centre until it covers the view
+  // (the FSudoLab blob's colour ramp, gently marbled); an organic opening then grows from its centre and reveals the
+  // dimension (premultiplied alpha 0 = world), with a lavender rim on the opening edge. Pure function of scroll.
+  const veilScene = new THREE.Scene()
+  const veilCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  const veilMat = keep(new THREE.ShaderMaterial({
     transparent: true, depthTest: false, depthWrite: false,
-    uniforms: { uTime: { value: 0 }, uOpen: { value: 0 }, uZoom: { value: 1 }, uHole: { value: 0 }, uFade: { value: 1 }, uBeat: { value: 0 }, uAspect: { value: 1 }, uFit: { value: 1 }, uDive: { value: 0 } },
+    uniforms: { uTime: { value: 0 }, uGrow: { value: 0 }, uOpen: { value: 0 }, uFade: { value: 1 }, uBeat: { value: 0 }, uAspect: { value: 1 } },
     vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
     fragmentShader: /* glsl */ `
-      varying vec2 vUv; uniform float uTime, uOpen, uZoom, uHole, uFade, uBeat, uAspect, uFit, uDive;
+      varying vec2 vUv; uniform float uTime, uGrow, uOpen, uFade, uBeat, uAspect;
       ${NOISE}
-      float ring(float a, float r, float k){ return noise(vec2(cos(a), sin(a)) * k + vec2(r * 1.3, -r * 0.7)); }
-      float irisGlowNear(float r){ return exp(-pow(max(0.0, r - 1.0) / 0.18, 2.0)); }
+      // organic radius: a slow fbm displacement around the circle, like the blob's lobes
+      float lobes(vec2 dir, float t, float k){ return fbm(dir * k + vec2(t * 0.11, -t * 0.08)) - 0.5; }
       void main(){
         vec2 q = (vUv - 0.5) * vec2(uAspect, 1.0);
-        // narrow screens fit the whole almond; the fit relaxes during the dive so the pupil still fills the view
-        vec2 p = q / (0.36 * uZoom * mix(uFit, 1.0, uDive));
-        float r = length(p), a = atan(p.y, p.x);
+        float gr = length(q);
+        vec2 dir = q / max(gr, 1e-4);
         float b = uBeat;
+        float cover = 0.5 * length(vec2(uAspect, 1.0)) * 1.18; // reaches every corner, edge included
 
         // darkness and the heartbeat: an organic violet glow that swells with each beat
-        float gr = length(q);
         float wob = fbm(q * 2.6 + vec2(uTime * 0.12, -uTime * 0.07));
         float glow = exp(-gr * gr * (15.0 - 4.5 * b)) * (0.035 + 0.17 * b) * (0.7 + 0.6 * wob);
         vec3 col = vec3(0.30, 0.09, 0.76) * glow;
 
-        // eyelid aperture (almond)
-        float x = p.x / 1.9;
-        float lid = uOpen * 1.06 * pow(max(0.0, 1.0 - x * x), 0.72);
-        float inside = smoothstep(lid + 0.04, lid - 0.04, abs(p.y)) * step(abs(x), 1.0) * smoothstep(0.0, 0.06, uOpen);
+        // the orb: swells from the heartbeat's centre with a living edge
+        float R = uGrow * cover;
+        float edge = R * (1.0 + 0.22 * lobes(dir, uTime, 1.7) * (1.0 - 0.6 * uGrow));
+        float orb = smoothstep(edge + 0.10, edge - 0.10, gr) * smoothstep(0.0, 0.04, uGrow);
+        float rr = clamp(gr / max(edge, 1e-3), 0.0, 1.0);
+        float marble = fbm(q * 3.2 + vec2(-uTime * 0.05, uTime * 0.04));
+        vec3 core = vec3(0.294, 0.165, 0.451);   // #4b2a73, the jump orb's core
+        vec3 mid = vec3(0.208, 0.125, 0.373);    // #35205f
+        vec3 rim = vec3(0.122, 0.086, 0.255);    // #1f1641
+        vec3 orbCol = mix(core, mid, smoothstep(0.0, 0.5, rr));
+        orbCol = mix(orbCol, rim, smoothstep(0.45, 1.0, rr));
+        orbCol *= 0.86 + 0.32 * marble;
+        orbCol += vec3(0.55, 0.36, 1.0) * 0.10 * b * (1.0 - uGrow);
+        orbCol = pow(orbCol, vec3(2.2)); // the jump orb's colours are sRGB; the pass outputs through the colour-space conversion
+        col = mix(col, orbCol, orb);
 
-        // iris
-        float Rp = 0.33 - 0.035 * b * uOpen;
-        float fib = ring(a, r, 30.0) * 0.55 + ring(a, r * 2.2, 66.0) * 0.45;
-        float crypt = smoothstep(0.6, 0.82, fbm(vec2(cos(a), sin(a)) * 5.0 + r * 3.2));
-        vec3 outer = vec3(0.12, 0.04, 0.30), mid = vec3(0.44, 0.18, 0.90), inner = vec3(0.84, 0.62, 1.0);
-        vec3 iris = mix(inner, mid, smoothstep(Rp, Rp + 0.34, r));
-        iris = mix(iris, outer, smoothstep(0.55, 1.0, r));
-        iris *= 0.5 + 0.8 * fib;
-        iris *= 1.0 - 0.35 * crypt * smoothstep(0.48, 0.74, r);
-        iris += vec3(0.62, 0.36, 1.0) * 0.22 * exp(-pow((r - 0.55) / 0.05, 2.0)) * fib;
-        iris *= mix(1.0, 0.22, smoothstep(0.86, 1.0, r));
-        iris *= 0.88 + 0.24 * b;
-        float lidT = abs(p.y) / max(lid, 0.001);
-        vec3 sclera = vec3(0.016, 0.010, 0.034) * (1.3 - 0.8 * x * x) * (1.0 - 0.5 * lidT * lidT) + vec3(0.06, 0.03, 0.14) * 0.12 * irisGlowNear(r);
-        float irisMask = smoothstep(1.02, 0.98, r);
-        vec3 eye = mix(sclera, iris, irisMask);
-        // pupil: deep, holding a faint far reflection (the gateway's glow)
-        float pupil = smoothstep(Rp + 0.015, Rp - 0.01, r);
-        vec3 deep = vec3(0.008, 0.004, 0.018) + vec3(0.55, 0.38, 1.0) * 0.22 * exp(-r * r * 140.0);
-        eye = mix(eye, deep, pupil);
-        // cornea: dome shading, two controlled highlights, a soft lid shadow
-        float dome = sqrt(max(0.0, 1.0 - min(1.0, r * r)));
-        eye *= 0.72 + 0.38 * dome;
-        eye *= 1.0 - 0.4 * smoothstep(0.55, 1.0, lidT) * step(0.0, p.y);
-        vec2 h1 = p - vec2(-0.34, 0.38);
-        vec2 h2 = (p - vec2(0.4, -0.3)) * vec2(1.0, 1.8);
-        eye += vec3(0.95, 0.92, 1.0) * (exp(-dot(h1, h1) * 85.0) * 0.85 + exp(-dot(h2, h2) * 55.0) * 0.22) * irisMask;
-        col = mix(col, eye, inside);
-        // a thin violet rim light along the lids
-        col += vec3(0.55, 0.34, 1.0) * 0.2 * exp(-pow((abs(p.y) - lid) / 0.022, 2.0)) * step(abs(x), 1.0) * smoothstep(0.0, 0.1, uOpen);
+        // the opening: grows from the centre, revealing the dimension, with a soft lavender rim
+        float H = uOpen * cover * 1.12;
+        // a smooth, slow lobe shape (single-octave noise): organic like the blob, never ragged
+        float hEdge = H * (1.0 + 0.16 * (noise(dir * 1.4 + vec2(uTime * 0.09, 3.0 - uTime * 0.06)) - 0.5) * 2.0);
+        float hole = smoothstep(hEdge - 0.16, hEdge + 0.04, gr); // 1 outside the opening, 0 inside
+        hole = mix(1.0, hole, smoothstep(0.0, 0.02, uOpen));     // no opening at all before it starts
+        float rk = (gr - hEdge + 0.05) / 0.06;                    // squared by hand: GLSL pow() is undefined for negative bases
+        float rimLight = exp(-rk * rk) * smoothstep(0.0, 0.08, uOpen) * (1.0 - smoothstep(0.85, 1.0, uOpen));
+        col += pow(vec3(0.71, 0.60, 0.96), vec3(2.2)) * 0.55 * rimLight;
 
-        // the pupil becomes a window into the dimension (premultiplied output: alpha 0 shows the world)
-        float alpha = 1.0 - uHole * smoothstep(Rp + 0.01, Rp - 0.05, r) * inside;
-        alpha *= uFade;
-        gl_FragColor = vec4(col * uFade, alpha);
+        float alpha = max(hole * uFade, rimLight * 0.6 * uFade);
+        // straight colour through the colour-space conversion, premultiplied afterwards (sRGB(c·a) ≠ sRGB(c)·a)
+        gl_FragColor = vec4(col, alpha);
         #include <colorspace_fragment>
+        gl_FragColor.rgb *= alpha;
       }`,
   }))
-  eyeMat.blending = THREE.CustomBlending
-  eyeMat.blendSrc = THREE.OneFactor
-  eyeMat.blendDst = THREE.OneMinusSrcAlphaFactor
-  eyeMat.blendSrcAlpha = THREE.OneFactor
-  eyeMat.blendDstAlpha = THREE.OneMinusSrcAlphaFactor
-  const eyeQuad = new THREE.Mesh(keep(new THREE.PlaneGeometry(2, 2)), eyeMat)
-  eyeQuad.frustumCulled = false
-  eyeScene.add(eyeQuad)
+  veilMat.blending = THREE.CustomBlending
+  veilMat.blendSrc = THREE.OneFactor
+  veilMat.blendDst = THREE.OneMinusSrcAlphaFactor
+  veilMat.blendSrcAlpha = THREE.OneFactor
+  veilMat.blendDstAlpha = THREE.OneMinusSrcAlphaFactor
+  const veilQuad = new THREE.Mesh(keep(new THREE.PlaneGeometry(2, 2)), veilMat)
+  veilQuad.frustumCulled = false
+  veilScene.add(veilQuad)
   // Where the world camera starts during the awakening: inside the colonnade, then it pulls back out.
   const PRE_POS = new THREE.Vector3(0, 10, -26)
   renderer.autoClear = false
 
   // ── WEB-05: reactive lamp lighting (a few real lights follow the most active rows) ─────────
-  const lampLights = [0, 1, 2].map(() => {
+  const lampLights = [0, 1].map(() => { // 0650: two real lights (was three); the halos and mist carry the glow
     const l = new THREE.PointLight(0xe8bc7c, 0, 54, 2)
     scene.add(l)
     return l
   })
   const lampAct = rowZ.map(() => 0)
+  const igniteAt = rowZ.map(() => -1e9) // 0660: when each row last caught (the flicker is in step with the 'lamp' cue)
   const lampOn = rowZ.map(() => false)
   const lampCol = new THREE.Color()
   const CHAMP = new THREE.Color('#E8BC7C')
@@ -752,21 +891,162 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
   const zAxis = new THREE.Vector3(0, 0, 1)
   let aspect = 1
 
-  // Compile every shader now, during the dark opening, so the first frame through the pupil does not stall.
+  // ── 0660: ground mist. An analytic height fog evaluated inside every lit surface's own shader: for each pixel, the
+  // mist along the ray from the camera to that surface (exponential density falling off with height, so it lies on
+  // the floor and pools around the bases of the pillars), broken up by drifting noise, lit by the two active lamp
+  // rows (warm) and the gateway (violet). Depth-aware by construction (it stops exactly at each surface), with no
+  // extra pass, no render target and no visible plane edges. The additive mist sheets above add the glow on top.
+  const gfU = { uGfTime: { value: 0 }, uGfLamp: { value: lampXZ }, uGfGate: { value: 0.5 }, uGfAmt: { value: 1 } }
+  const groundMist = (sh: THREE.WebGLProgramParametersWithUniforms) => {
+    Object.assign(sh.uniforms, gfU)
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGfW;')
+      .replace('#include <fog_vertex>', [
+        '#include <fog_vertex>',
+        '{ vec4 gw = vec4(transformed, 1.0);',
+        '#ifdef USE_INSTANCING',
+        '  gw = instanceMatrix * gw;',
+        '#endif',
+        '  vGfW = (modelMatrix * gw).xyz; }',
+      ].join('\n'))
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vGfW;
+uniform float uGfTime, uGfGate, uGfAmt;
+uniform vec4 uGfLamp[2];
+float gfHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float gfNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(gfHash(i), gfHash(i + vec2(1.0, 0.0)), f.x), mix(gfHash(i + vec2(0.0, 1.0)), gfHash(i + vec2(1.0, 1.0)), f.x), f.y); }`)
+      .replace('#include <fog_fragment>', `#include <fog_fragment>
+{
+  vec3 rd = vGfW - cameraPosition; float L = length(rd);
+  const float H = 3.4;                                   // the mist's scale height (world units; the camera flies at ~8-14)
+  float yc = max(cameraPosition.y, 0.0), yp = max(vGfW.y, 0.0), dy = yp - yc;
+  float ec = exp(-yc / H), ep = exp(-yp / H);
+  float avg = abs(dy) > 0.02 ? H * (ec - ep) / dy : ep;  // mean density along the ray (exact for an exponential layer)
+  // drifting, layered breakup (two octaves, moving slowly along the colonnade toward the visitor)
+  vec2 q = vGfW.xz * vec2(0.07, 0.045) + vec2(uGfTime * 0.03, uGfTime * 0.06);
+  q += 0.9 * vec2(gfNoise(q * 0.45 + uGfTime * 0.02), gfNoise(q * 0.45 + 7.3 - uGfTime * 0.015)); // warped: wisps, not blobs
+  float n = gfNoise(q) * 0.62 + gfNoise(q * 2.4 - vec2(uGfTime * 0.04, 0.0)) * 0.38;
+  n = smoothstep(0.28, 0.85, n);
+  // it pools around the colonnade's bases (the pillar lines at |x| ~ 16-19) and thins out over the open floor far away
+  float pool = exp(-pow((abs(vGfW.x) - 16.5) / 5.0, 2.0)) * smoothstep(-260.0, -30.0, vGfW.z) * (1.0 - smoothstep(-20.0, 40.0, vGfW.z));
+  float dens = 0.06 * avg * L * (0.12 + 1.7 * n + 0.7 * pool) * uGfAmt;
+  dens *= smoothstep(1.5, 14.0, L);                      // never a veil on the lens
+  float m = 1.0 - exp(-dens);
+  // its light: violet ambient, warm where the active lamps are, the gateway's glow toward the far end
+  vec3 c = vec3(0.20, 0.15, 0.36);
+  for (int i = 0; i < 2; i++) { vec2 d = (vGfW.xz - uGfLamp[i].xy) / vec2(28.0, 20.0); c += vec3(0.62, 0.45, 0.26) * exp(-dot(d, d)) * uGfLamp[i].z; }
+  vec2 g = (vGfW.xz - vec2(0.0, ${GATE.z.toFixed(1)})) / vec2(60.0, 120.0);
+  c += vec3(0.32, 0.22, 0.62) * exp(-dot(g, g)) * uGfGate;
+  c *= 0.75 + 0.55 * n;                                  // denser wisps catch more light
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, c, clamp(m, 0.0, 0.85));
+}`)
+  }
+  // and the volume: soft mist banks hovering low in the colonnade and beyond the pillar lines (camera-facing quads,
+  // never placed across a pillar, fading out at their bottom edge before they meet the floor), drifting toward the
+  // visitor, lit like the ground mist. Normal blending (it veils a little, it does not glow).
+  const BANKS = low ? 26 : 54
+  const bankMat = keep(new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: false,
+    uniforms: gfU,
+    vertexShader: /* glsl */ `
+      varying vec2 vUv; varying vec3 vW; varying float vSeed; varying float vDepth; varying float vFade;
+      void main(){
+        vUv = uv;
+        vFade = 1.0;
+        #ifdef USE_INSTANCING_COLOR
+        vFade = instanceColor.r;
+        #endif
+        vec3 c = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        vec2 sz = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));
+        vSeed = fract(c.x * 0.137 + c.z * 0.071);
+        vec4 mv = viewMatrix * vec4(c, 1.0);
+        mv.xy += position.xy * sz;
+        vW = c + vec3(position.x * sz.x, position.y * sz.y, 0.0);
+        vDepth = -mv.z;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv; varying vec3 vW; varying float vSeed; varying float vDepth; varying float vFade;
+      uniform float uGfTime, uGfGate, uGfAmt; uniform vec4 uGfLamp[2];
+      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
+      void main(){
+        vec2 p = vUv * vec2(3.2, 1.4) + vec2(vSeed * 13.0 + uGfTime * 0.05, vSeed * 5.0);
+        p += 0.7 * vec2(vn(p * 0.7 + uGfTime * 0.03), vn(p * 0.7 + 3.1));
+        float n = smoothstep(0.32, 0.88, vn(p) * 0.65 + vn(p * 2.3) * 0.35);
+        float shape = smoothstep(0.0, 0.35, vUv.y) * (1.0 - smoothstep(0.45, 1.0, vUv.y)) * (1.0 - smoothstep(0.55, 1.0, abs(vUv.x * 2.0 - 1.0)));
+        float a = n * shape * 0.42 * uGfAmt * vFade * smoothstep(5.0, 26.0, vDepth) * (1.0 - smoothstep(260.0, 520.0, vDepth));
+        if (a < 0.003) discard;
+        vec3 c = vec3(0.24, 0.18, 0.42);
+        for (int i = 0; i < 2; i++) { vec2 d = (vW.xz - uGfLamp[i].xy) / vec2(28.0, 22.0); c += vec3(0.7, 0.5, 0.3) * exp(-dot(d, d)) * uGfLamp[i].z; }
+        vec2 g = (vW.xz - vec2(0.0, ${GATE.z.toFixed(1)})) / vec2(60.0, 120.0);
+        c += vec3(0.35, 0.24, 0.66) * exp(-dot(g, g)) * uGfGate;
+        c *= 0.8 + 0.5 * n;
+        gl_FragColor = vec4(c, a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }))
+  const banks = new THREE.InstancedMesh(keep(new THREE.PlaneGeometry(1, 1)), bankMat, BANKS)
+  const bankBase: THREE.Vector3[] = []
+  for (let i = 0; i < BANKS; i++) {
+    const inside = i % 3 !== 0                                   // two thirds in the colonnade, a third beyond the pillars
+    const x = inside ? (rand() - 0.5) * 14 : (rand() < 0.5 ? -1 : 1) * (27 + rand() * 30)
+    const z = 40 - rand() * 360
+    const w = inside ? 10 + rand() * 6 : 22 + rand() * 18
+    const hgt = 3.2 + rand() * 2.6
+    bankBase.push(new THREE.Vector3(x, hgt * 0.36, z))
+    m4.compose(bankBase[i]!, new THREE.Quaternion(), new THREE.Vector3(w, hgt, 1))
+    banks.setMatrixAt(i, m4)
+    banks.setColorAt(i, new THREE.Color(1, 1, 1))
+  }
+  banks.instanceMatrix.needsUpdate = true
+  banks.frustumCulled = false
+  banks.renderOrder = 2
+  scene.add(banks)
+  const bankCol = new THREE.Color(), bankScale = new THREE.Vector3(), bankPos = new THREE.Vector3(), bankQ = new THREE.Quaternion()
+  const driftBanks = (t: number) => {
+    for (let i = 0; i < BANKS; i++) {
+      banks.getMatrixAt(i, m4); m4.decompose(bankPos, bankQ, bankScale)
+      const b = bankBase[i]!
+      const ph = ((b.z + 320 + t * 1.2) % 360) / 360
+      bankPos.set(b.x + Math.sin(t * 0.05 + i) * 1.5, b.y, -320 + ph * 360) // a slow drift toward the visitor, wrapping
+      m4.compose(bankPos, bankQ, bankScale); banks.setMatrixAt(i, m4)
+      const f = Math.min(1, ph * 10, (1 - ph) * 10) // fades out and back in where it wraps (no pop)
+      bankCol.setRGB(f, f, f); banks.setColorAt(i, bankCol)
+    }
+    banks.instanceMatrix.needsUpdate = true
+    if (banks.instanceColor) banks.instanceColor.needsUpdate = true
+  }
+
+  scene.traverse((o) => {
+    const m = (o as THREE.Mesh).material as THREE.Material | undefined
+    if (!m || m === logoMat || !(m instanceof THREE.MeshStandardMaterial || m instanceof THREE.MeshBasicMaterial) || !m.fog || m.blending === THREE.AdditiveBlending) return
+    if (m.onBeforeCompile.toString() === groundMist.toString()) return
+    m.onBeforeCompile = groundMist
+    m.customProgramCacheKey = () => 'gf1'
+  })
+
+  // Compile every shader now, during the dark opening, so the first frame of the dimension does not stall.
+  if (absorbDust) absorbDust.visible = true // compile() skips hidden objects: include the absorption dust now
   renderer.compile(scene, camera)
-  renderer.compile(eyeScene, eyeCam)
+  if (absorbDust) absorbDust.visible = false
+  renderer.compile(veilScene, veilCam)
 
   const scene3d: DimensionScene = {
     get dpr() { return dpr },
     render(j, t, aw = 1, beat = 0) {
-      // Awakening phases (u in timeline units, 0..2.4): eye opens, the camera dives into the pupil,
-      // the pupil opens onto the world while the world camera pulls back, the eye overlay dissolves.
+      // Awakening phases (u in timeline units, 0..2.4): the violet orb swells over the heartbeat until it covers
+      // the view, an organic opening grows from its centre onto the world while the world camera pulls back, and
+      // the veil dissolves.
       const u = aw * 2.4
-      const eyeOpen = smooth(0.08, 0.85, u)
-      const dive = smooth(0.85, 2.25, u)
-      const hole = smooth(0.95, 1.3, u)
-      const eyeFade = 1 - smooth(1.95, 2.35, u)
-      const drawWorld = u > 0.94
+      const grow = smooth(0.06, 0.92, u)
+      const open = smooth(1.0, 2.15, u)
+      const veilFade = 1 - smooth(2.05, 2.35, u)
+      const drawWorld = u > 0.96
       const k = keyed(j)
       posCurve.getPoint(k.t, camPos)
       tgtCurve.getPoint(k.t, camTgt)
@@ -812,6 +1092,11 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
       reflMat.uniforms.uI.value = 0.14 + 0.2 * smooth(0.4, 0.62, j)
       reflMat.uniforms.uTime.value = t
       mistMat.uniforms.uTime.value = t
+      mistMat.uniforms.uGate.value = 0.35 + 0.65 * smooth(0.3, 0.6, j)
+      gfU.uGfTime.value = t
+      driftBanks(t)
+      gfU.uGfGate.value = 0.4 + 0.6 * smooth(0.3, 0.6, j)
+      gfU.uGfAmt.value = 1 - smooth(0.7, 0.86, j) // clears as the camera enters the portal
       skyMat.uniforms.uTime.value = t
       if (dustMat) {
         dustMat.uniforms.uTime.value = t
@@ -822,14 +1107,19 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
         ;(c.material as THREE.ShaderMaterial).uniforms.uTime.value = t
       }
 
-      // Logo formation. Home: centred in the gateway, just in front of the membrane. After the climax it
-      // glides back through the membrane (which hides it), leading the way into the portal.
-      // After the recognition moment the F dissolves into the energy as the camera approaches: it sinks
-      // through the membrane (which hides it), glowing as it goes.
-      const sink = smooth(0.66, 0.8, j)
-      const ab = sink * sink * (3 - 2 * sink)
+      // Logo formation. Home: centred in the gateway, just in front of the membrane.
+      // WEB-06.2 absorption (replaces the old sink): after the recognition moment (assembled at j 0.6, held to
+      // 0.665) the portal draws the F in: the pieces peel off from the outside in and swirl on curved paths into the
+      // energy's centre, shrinking and glowing, while fine dust from the logo's surface follows its own inward curl.
+      const A = smooth(0.665, 0.79, j)
+      const ab = A * (1 - A) * 4 // glow peaks mid-absorption
       logoPos.copy(LOGO_HOME)
-      logoPos.z -= ab * 14
+      if (absorbMat && absorbDust) {
+        absorbMat.uniforms.uA.value = A
+        absorbMat.uniforms.uTime.value = t
+        absorbMat.uniforms.uPx.value = dpr
+        absorbDust.visible = A > 0.001 && A < 0.999
+      }
       for (const sh of shards) {
         const u = smooth(sh.a, sh.b, j)
         const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2
@@ -851,8 +1141,26 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
           if (j > 0.25 && j < 0.66) events.push({ id: 'shard', dir: home ? 1 : -1, pan: Math.max(-1, Math.min(1, sh.home.x / 14)), i: shards.indexOf(sh) })
         }
         // Chapter 1 keeps them as tiny distant specks; they reach full size as the camera enters the colonnade.
-        sh.mesh.scale.setScalar(0.22 + 0.78 * smooth(0.06, 0.26, j))
-        sh.mesh.visible = sink < 0.995
+        let size = 0.22 + 0.78 * smooth(0.06, 0.26, j)
+        let gone = false
+        if (A > 0 && sh.ad !== undefined && sh.sw !== undefined && sh.absQ) {
+          const d = Math.min(1, Math.max(0, (A - sh.ad) / 0.6))
+          const de = d * d * (3 - 2 * d)
+          const ang = Math.pow(d, 1.2) * sh.sw
+          const f = Math.pow(1 - de, 1.25)
+          const rx = logoPos.x + sh.home.x - ABSORB_C.x, ry = logoPos.y + sh.home.y - ABSORB_C.y
+          const cs = Math.cos(ang), sn = Math.sin(ang)
+          sh.mesh.position.set(
+            ABSORB_C.x + (rx * cs - ry * sn) * f,
+            ABSORB_C.y + (rx * sn + ry * cs) * f,
+            THREE.MathUtils.lerp(logoPos.z + sh.home.z, ABSORB_C.z, Math.pow(de, 1.5)),
+          )
+          sh.mesh.quaternion.slerp(sh.absQ, de)
+          size *= 1 - 0.9 * de
+          gone = de > 0.985
+        }
+        sh.mesh.scale.setScalar(size)
+        sh.mesh.visible = !gone
       }
       const assembled = smooth(0.56, 0.6, j)
       const accent = assembled * (1 - smooth(0.64, 0.76, j))
@@ -869,25 +1177,36 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
         const a = (dz >= 0 ? smooth(64, 14, dz) : 0.3 + 0.7 * smooth(-26, 0, dz)) * lampGate * (1 - smooth(0.7, 0.86, j))
         lampAct[i] = a
         lampSum += a
-        lampCol.copy(LAMP_DIM).lerp(CHAMP, Math.min(1, a * 1.1)).multiplyScalar(0.35 + 1.25 * a)
+        // ignition: a catch, a brief overshoot and a settle (about half a second), only on a forward turn-on
+        const k = t - igniteAt[i]
+        const ign = k < 0 || k > 0.6 ? 1 : k < 0.05 ? 0.25 : k < 0.09 ? 1.6 : k < 0.14 ? 0.6 : 1 + 0.4 * Math.exp(-(k - 0.14) * 9)
+        lampCol.copy(LAMP_DIM).lerp(CHAMP, Math.min(1, a * 1.1)).multiplyScalar((0.35 + 1.25 * a) * (a > 0.3 ? ign : 1))
         for (let k = 0; k < 4; k++) lampStrips.setColorAt(i * 4 + k, lampCol)
         lampCol.copy(CHAMP).multiplyScalar(0.28 * a)
         pools.setColorAt(i * 2, lampCol)
         pools.setColorAt(i * 2 + 1, lampCol)
+        // the halo breathes very slightly (a living light, not a strobe)
+        const flick = (1 + 0.05 * Math.sin(t * 6.1 + i * 1.7) * Math.sin(t * 2.3 + i)) * ign
+        lampCol.copy(CHAMP).multiplyScalar(0.8 * a * Math.min(1, a * 1.4) * flick)
+        halos.setColorAt(i * 2, lampCol)
+        halos.setColorAt(i * 2 + 1, lampCol)
         const on = lampOn[i] ? a > 0.38 : a > 0.62
         if (on !== lampOn[i]) {
           lampOn[i] = on
           if (j > 0.04 && dir === (on ? 1 : -1)) events.push({ id: 'lamp', dir, pan: i % 2 ? 0.45 : -0.45, i })
+          if (on && dir > 0 && j > 0.04) igniteAt[i] = t
         }
       })
       if (lampStrips.instanceColor) lampStrips.instanceColor.needsUpdate = true
       if (pools.instanceColor) pools.instanceColor.needsUpdate = true
-      // the three real lights sit on the three most active rows
-      const best = rowZ.map((z, i) => i).sort((x, y) => lampAct[y] - lampAct[x]).slice(0, 3)
+      if (halos.instanceColor) halos.instanceColor.needsUpdate = true
+      // the two real lights sit on the two most active rows (and light the mist there)
+      const best = rowZ.map((z, i) => i).sort((x, y) => lampAct[y] - lampAct[x]).slice(0, 2)
       lampLights.forEach((l, n) => {
         const i = best[n]
         l.position.set(0, 9, rowZ[i])
-        l.intensity = 1700 * lampAct[i]
+        l.intensity = 2000 * lampAct[i]
+        lampXZ[n].set(0, rowZ[i], lampAct[i], 0)
       })
       void lampSum
 
@@ -895,15 +1214,13 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
 
       renderer.clear()
       if (drawWorld) renderer.render(scene, camera)
-      if (eyeFade > 0.001) {
-        eyeMat.uniforms.uTime.value = t
-        eyeMat.uniforms.uOpen.value = eyeOpen
-        eyeMat.uniforms.uZoom.value = 1 + 10 * Math.pow(dive, 1.7)
-        eyeMat.uniforms.uDive.value = dive
-        eyeMat.uniforms.uHole.value = hole
-        eyeMat.uniforms.uFade.value = eyeFade
-        eyeMat.uniforms.uBeat.value = beat * (1 - dive)
-        renderer.render(eyeScene, eyeCam)
+      if (veilFade > 0.001) {
+        veilMat.uniforms.uTime.value = t
+        veilMat.uniforms.uGrow.value = grow
+        veilMat.uniforms.uOpen.value = open
+        veilMat.uniforms.uFade.value = veilFade
+        veilMat.uniforms.uBeat.value = beat * (1 - grow)
+        renderer.render(veilScene, veilCam)
       }
     },
     resize(w, h) {
@@ -911,8 +1228,7 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
       camera.aspect = aspect
       camera.updateProjectionMatrix()
       renderer.setSize(w, h, false)
-      eyeMat.uniforms.uAspect.value = aspect
-      eyeMat.uniforms.uFit.value = Math.min(1, aspect / 1.5)
+      veilMat.uniforms.uAspect.value = aspect
     },
     setDpr(next) {
       dpr = Math.max(0.6, Math.min(next, maxDpr))

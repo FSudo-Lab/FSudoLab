@@ -2,13 +2,16 @@
 // Blob positions per section and screen size live in components/blob/config.ts.
 
 export const story = {
+  // WEB-06: the company tagline (main-branch hero) + the main-branch lead. No statistics: the former
+  // "12+ ideas launched" / "4.9 partner rating" were unverified and are removed from the page.
   hero: {
-    title: 'Bring us the',
-    accent: 'rough idea.',
-    body: 'We’re FSudoLab. We design and build digital products, from the first sketch to the working release.',
-    primary: 'See our work', // → #work, the finished featured project
-    secondary: 'Start a project', // → #contact
-    scrollCue: 'Scroll — the story begins',
+    eyebrow: 'Digital innovation studio', // kept for reference; WEB-06.1 no longer renders a kicker
+    title: 'Innovation conquers',
+    accent: 'limits.',
+    body: 'FSudoLab partners with ambitious teams to turn complex challenges into clear, useful, and beautifully engineered digital experiences.', // main-branch hero lead
+    primary: 'Start a project', // → #contact
+    secondary: 'See how we work', // → #process
+    scrollCue: 'Scroll to explore',
   },
   spark: {
     chapter: 'Chapter 01 — The spark',
@@ -18,7 +21,7 @@ export const story = {
     bg: '#0f1230',
   },
   method: {
-    chapter: 'Chapter 02 — The method',
+    chapter: '03 — Our process',
     title: 'We make complexity feel',
     accent: 'possible.',
     body: 'FSudoLab is a digital innovation studio for teams ready to turn ambitious ideas into useful, lasting products.',
@@ -37,41 +40,51 @@ export const story = {
     project: 'FSudoLab website',
     tag: 'Studio project',
     summary: 'A young studio has seconds to explain itself, so we turned our homepage into a short scroll story that shows a rough idea becoming a real product.',
-    image: '/work/fsudolab-hero.webp',
-    imageAlt: 'The FSudoLab homepage hero: “Bring us the rough idea.” beside the purple blob',
+    // WEB-06: a capture of the redesigned hero (the former image showed the unverified hero statistics;
+    // /work/fsudolab-hero.webp is kept in the repo, unused).
+    image: '/work/fsudolab-website-2026.jpg',
+    imageAlt: 'The FSudoLab homepage hero: “Innovation conquers limits.” beside the violet blob',
     address: 'fsudolab.com',
-    detailOrigin: '86% 8.6%', // zoom origin that centres the 2.6× close-up on the hero headline
+    detailOrigin: '70% 28%', // zoom origin that centres the 2.6× close-up on the hero headline
     link: '',
     linkLabel: 'View case study',
-    bg: '#fbfafc',
+    bg: '#F4EFFA', // WEB-06.1: ivory, one light tone across the site
   },
   // About FSudoLab (WEB-02, restored from the main-branch About section). Sources, all existing copy:
   // title/kind = "digital innovation studio" + "ambitious teams" (main hero/About); body = main hero lead;
   // facts = ourStory, main About paragraph, the method steps + hero body, the main About point of view.
   about: {
-    chapter: 'About FSudoLab',
+    chapter: '01 — About FSudoLab',
     title: 'A digital innovation studio for',
     accent: 'ambitious teams.',
-    body: 'We partner with ambitious teams to turn complex challenges into clear, useful, and beautifully engineered digital experiences.',
+    body: 'We are strategists, designers and engineers who start with a hunch, shape it together with you, and build it to last.',
+    // WEB-06.1, restored from the original website (main branch About): the company definition, the point of
+    // view and its "FS / 2026" mark; plus the opening of the team's Our story and its three disciplines.
+    lead: 'FSudoLab is a digital innovation studio for teams ready to turn ambitious ideas into useful, lasting products.',
+    pointOfViewLabel: 'Our point of view',
+    pointOfView: 'The best digital work is not made to fit everyone. It is engineered to fit you.',
+    mark: 'FS / 2026',
+    storyLabel: 'Our story',
+    story: 'FSudoLab started with a few late nights and a simple belief.',
+    disciplines: ['Strategy', 'Design', 'Technology'],
     kind: 'Digital innovation studio',
     facts: [
-      { term: 'Who we are', detail: 'Strategists, designers and engineers who start with a hunch, shape it together with you, and build it to last.' },
       { term: 'Who we work with', detail: 'Teams ready to turn ambitious ideas into useful, lasting products.' },
       { term: 'How we work', detail: 'Discover, design and deliver: from the first sketch to the working release.' },
       { term: 'What we believe', detail: 'The best digital work is not made to fit everyone. It is engineered to fit you.' },
     ],
     primary: 'See what we offer',
     secondary: 'Start a project',
-    bg: '#fbfafc',
+    bg: '#F4EFFA',
   },
   // "What we offer" — shown right after About. Each service has an example of what you get.
   services: {
-    eyebrow: 'Services',
+    eyebrow: '02 — Services',
     chapter: 'What we offer',
     title: 'From first idea to',
     accent: 'lasting product.',
     body: 'Pick one step or bring us in for the whole journey. Every engagement ends with something real you can use.',
-    bg: '#11142f',
+    bg: '#150E24', // WEB-06.1: night violet, the site's dark tone
     items: [
       {
         name: 'Strategy & discovery',
@@ -98,15 +111,56 @@ export const story = {
   // The showcase film (WEB-02): the official 1080p film, played only when the visitor asks, with sound.
   // Title from the film's own captions. (The previous team clip, /video/fsudolab_team.MP4, is kept in
   // /public but no longer used anywhere.)
+  // Sudo pass (6A): FSudoLab's own SaaS products. DRAFT copy for Gio's review. Only the facts Gio supplied: no invented
+  // features, numbers, customers, logos or pricing, and no competitor names. No product URLs yet: "Coming soon".
+  products: {
+    eyebrow: 'Our products',
+    title: 'Products we build',
+    accent: 'and run.',
+    lead: 'Beyond client work, we make our own software. Three products, each built for one job and built to last.',
+    bg: '#150E24',
+    items: [
+      {
+        id: 'juant',
+        name: 'JuanT',
+        kind: 'HR management',
+        tagline: 'Time and attendance, handled.',
+        body: 'An HR management system for the everyday: employees time in and time out, and attendance and related HR workflows run in one system.',
+        points: ['Employee time in and time out', 'Attendance records', 'Related HR workflows'],
+        accent: '#5468FF',
+        cta: 'Coming soon',
+      },
+      {
+        id: 'hear',
+        name: 'Hear',
+        kind: 'Confidential workplace reporting',
+        tagline: 'Speak up. Safely.',
+        body: 'A confidential reporting platform for the workplace, so employees can report misconduct by co-workers safely.',
+        points: ['Confidential reporting', 'Safe for the person who reports', 'Made for workplace misconduct'],
+        accent: '#3FC1B0',
+        cta: 'Coming soon',
+      },
+      {
+        id: 'meetasco',
+        name: 'Meetasco',
+        kind: 'Work management',
+        tagline: 'All your work, one workspace.',
+        body: 'An all-in-one work management workspace that keeps docs, tasks, boards and project tracking in one place.',
+        points: ['Docs', 'Tasks and boards', 'Project tracking'],
+        accent: '#C13AD1',
+        cta: 'Coming soon',
+      },
+    ],
+  },
   film: {
-    chapter: 'Showcase film',
+    chapter: '05 — Showcase',
     title: 'Ideas, turned into real, working software.',
     label: 'FSudoLab showcase film',
     src: '/video/fsudolab-showcase-1080p.mp4',
-    poster: '/video/fsudolab-showcase-poster-1920.webp',
-    duration: '1 min 02 s',
-    durationIso: 'PT1M2S',
-    bg: '#0f1230',
+    poster: '/video/fsudolab-showcase-poster-2026.jpg', // WEB-06.3 final: an authentic frame of the new film (t = 10.4 s); the old poster files are kept
+    duration: '1 min 20 s', // WEB-06.3: the film was replaced with a new 80.07 s version (2026-12-03, 13:26); the old cut was 62 s
+    durationIso: 'PT1M20S',
+    bg: '#F4EFFA', // WEB-06.1: the film is presented on ivory
   },
   // "Meet our team": one card per member.
   // To add a photo, put it in /public/team/ and set photo: '/team/name.webp'.
@@ -133,10 +187,10 @@ export const story = {
   // Partners strip: each logo opens a pop-up. Fill in `about` (who they are) and `together`
   // (what you built with them); empty fields are simply left out of the pop-up.
   partners: {
-    chapter: 'Chapter 05 — The circle',
+    chapter: '06 — Collaborations',
     title: 'Trusted collaborations',
-    body: 'People we build with, growing a circle of ambitious teams building what comes next. Tap a logo to meet them.',
-    bg: '#0f1230',
+    body: 'People we build with, growing a circle of ambitious teams building what comes next.',
+    bg: '#F4EFFA',
     items: [
       { name: 'CWM', logo: '/partners/CWM.webp', kind: 'Collaboration', about: '', together: '', link: '' },
       { name: 'Genzslangs', logo: '/partners/genzslangs.webp', kind: 'Collaboration', about: '', together: '', link: '' },
@@ -149,10 +203,29 @@ export const story = {
   },
   // Testimonials: PLACEHOLDERS — replace each quote, name and role with a real one (and get the
   // person's permission before publishing it). `partner` should match a name in partners.items.
+  // WEB-06.2: the reusable Selected work showcase (components/selected-work.tsx). Only projects with `approved: true`
+  // are shown publicly; with none approved the section is not rendered at all (internal preview: ?preview=work).
+  // The studio's own website is real work, but on its own it is too thin to present as a portfolio, so it is held back.
+  selectedWork: {
+    title: 'Selected work',
+    lead: 'Ideas in motion, translated into useful digital experiences.', // main-branch Selected work line
+    items: [
+      {
+        title: 'FSudoLab website',
+        category: 'Studio project',
+        year: '2026',
+        summary: 'A young studio has seconds to explain itself, so we turned our homepage into a short scroll story that shows a rough idea becoming a real product.',
+        image: '/work/fsudolab-website-2026.jpg',
+        imageAlt: 'The FSudoLab homepage hero: “Innovation conquers limits.” beside the violet blob',
+        link: '',
+        approved: false,
+      },
+    ],
+  },
   testimonials: {
     chapter: 'In their words',
     title: 'What our partners say',
-    bg: '#0f1230',
+    bg: '#F4EFFA',
     items: [
       { quote: 'Placeholder testimonial. Replace this with a real quote from a partner about what it was like to work with FSudoLab.', name: 'Client name', role: 'Role, Company', partner: 'CWM' },
       { quote: 'Placeholder testimonial. A sentence or two on the result you delivered together works best — keep it short and specific.', name: 'Client name', role: 'Role, Company', partner: 'Smart Farming' },
@@ -161,9 +234,12 @@ export const story = {
     ],
   },
   contact: {
-    chapter: 'Chapter 06 — Your turn',
-    title: 'What are you working on?',
+    chapter: '07 — Contact',
+    // WEB-06.1: the original website's contact heading (main branch), then the team's question and former hero line
+    kicker: 'Have a challenge?',
+    title: 'Let’s make the next thing matter.',
+    lead: 'What are you working on? Bring us the rough idea. We design and build digital products, from the first sketch to the working release.',
     email: 'hello@fsudolab.com',
-    bg: '#1b1e4b',
+    bg: '#21182F',
   },
 }

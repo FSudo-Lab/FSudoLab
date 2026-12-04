@@ -10,18 +10,19 @@ import { type RefObject, useEffect, useState } from 'react'
 export function usePinnedTrack(
   sectionRef: RefObject<HTMLElement | null>,
   trackRef: RefObject<HTMLElement | null>,
-  { pace = 1.25, itemSelector = '[data-track-item]' }: { pace?: number; itemSelector?: string } = {},
+  // WEB-06.2: `media` decides when the strip is pinned (default: whenever motion is allowed, as before)
+  { pace = 1.25, itemSelector = '[data-track-item]', media = '(prefers-reduced-motion: no-preference)' }: { pace?: number; itemSelector?: string; media?: string } = {},
 ) {
   const [active, setActive] = useState(0)
   const [pinned, setPinned] = useState(true)
 
   useEffect(() => {
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const set = () => setPinned(!mq.matches)
+    const mq = window.matchMedia(media)
+    const set = () => setPinned(mq.matches)
     set()
     mq.addEventListener('change', set)
     return () => mq.removeEventListener('change', set)
-  }, [])
+  }, [media])
 
   useEffect(() => {
     const section = sectionRef.current

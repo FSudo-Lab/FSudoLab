@@ -204,3 +204,8 @@ html[data-dimension='off'] .chapter-progress {
   .dim-cue span { animation: none; }
   .dim-canvas, .dim-backdrop { transition: none; }
 }
+html[data-intro='done'] #dimension { display: none !important; }
+/* 0660: Replay intro fades the page to black before the intro is mounted again (its opening is black too) */
+.intro-cover { position: fixed; inset: 0; z-index: 200; background: #020104; opacity: 0; pointer-events: none; transition: opacity .34s ease; }
+.intro-cover.is-on { opacity: 1; pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { .intro-cover { transition: none; } }

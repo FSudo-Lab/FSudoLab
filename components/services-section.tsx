@@ -1,40 +1,41 @@
 import { story } from '@/lib/story-content'
 
-// "What we offer" (WEB-02): the heading is restored and the three services are shown together as one
-// numbered index (name · what it is · a real example), so the offer reads at a glance. Same content
-// as before (lib/story-content.ts `services`); this replaces the sideways film strip, nothing is duplicated.
+// "What we offer" (WEB-02 restored, WEB-06 refined, WEB-06.1 night violet, no index numbers or kicker): an editorial
+// list (service · what it is · a real example), all visible without hover. Content: lib/story-content.ts `services`.
+// The original blob is hidden over this full-width list: hidden from its top (offer-in) to its bottom (offer-out).
 export function ServicesSection() {
   const c = story.services
   return (
-    <section id="services" data-bg={c.bg} data-theme="dark" aria-labelledby="services-title" className="services services-dark relative z-[2] px-6 py-24 text-white lg:px-10 lg:py-32">
-      <div className="mx-auto max-w-7xl">
-        <div className="grid gap-8 border-b border-white/15 pb-12 lg:grid-cols-[1fr_minmax(0,24rem)] lg:items-end">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#e782f5]">{c.eyebrow}</p>
-            <h2 id="services-title" className="mt-5 text-5xl font-semibold leading-[0.95] tracking-[-0.06em] sm:text-7xl lg:text-8xl">{c.chapter}</h2>
-            <p className="mt-6 text-2xl font-medium tracking-[-0.035em] text-white/85 sm:text-3xl">
-              {c.title} <span className="text-[#e782f5]">{c.accent}</span>
+    <section id="services" data-bg={c.bg} data-theme="dark" aria-labelledby="services-title" className="services fs-section relative z-[2] text-[#F4EFFA]">
+      {/* placed 30vh above the list so the blob has faded before the heading arrives */}
+      <div aria-hidden data-blob-anchor="offer-in" className="pointer-events-none absolute inset-x-0 top-[-30vh] h-px" />
+      <div className="fs-wrap">
+        <div className="grid gap-10 lg:grid-cols-12 lg:items-end">
+          <div className="lg:col-span-7">
+            <h2 id="services-title" className="fs-display fs-h2">{c.chapter}</h2>
+            <p className="fs-display mt-6 text-[clamp(1.4rem,2.4vw,2rem)] font-medium tracking-[-0.03em] text-[#F4EFFA]/90">
+              {c.title} <span className="text-[#C7B3FA]">{c.accent}</span>
             </p>
           </div>
-          <p className="max-w-sm text-lg leading-7 text-white/65">{c.body}</p>
+          <p className="fs-lead text-[#E4DCF2]/90 lg:col-span-4 lg:col-start-9">{c.body}</p>
         </div>
 
-        <ol className="offer-list">
-          {c.items.map((item, i) => (
-            <li key={item.name} className="offer-row grid gap-5 border-b border-white/12 py-10 lg:grid-cols-[7rem_minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-12 lg:py-12">
-              <span className="font-mono text-sm tracking-[0.12em] text-[#e782f5]" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
-              <h3 className="offer-name text-3xl font-semibold leading-[1.02] tracking-[-0.045em] sm:text-4xl lg:text-5xl">{item.name}</h3>
-              <div>
-                <p className="text-lg leading-8 text-white/78">{item.text}</p>
-                <div className="mt-6 border-l-2 border-[#e782f5]/70 pl-5">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#e782f5]">Example</p>
-                  <p className="mt-1.5 text-[15px] leading-7 text-white/70">{item.example}</p>
-                </div>
+        <ul className="offer-list mt-16 border-t border-[#F4EFFA]/14">
+          {c.items.map((item) => (
+            <li key={item.name} className="offer-row grid gap-5 border-b border-[#F4EFFA]/14 py-10 lg:grid-cols-12 lg:gap-10 lg:py-12">
+              <h3 className="offer-name fs-display text-[clamp(1.9rem,3.4vw,3rem)] font-semibold leading-[1.02] tracking-[-0.04em] lg:col-span-5">{item.name}</h3>
+              <div className="lg:col-span-6 lg:col-start-7">
+                <p className="text-lg leading-8 text-[#F4EFFA]/92">{item.text}</p>
+                <p className="mt-5 text-[15px] leading-7 text-[#E4DCF2]/84">
+                  <span className="font-semibold text-[#C7B3FA]">For example: </span>
+                  {item.example}
+                </p>
               </div>
             </li>
           ))}
-        </ol>
+        </ul>
       </div>
+      <div aria-hidden data-blob-anchor="offer-out" className="pointer-events-none absolute inset-x-0 bottom-0 h-px" />
     </section>
   )
 }

@@ -10,7 +10,7 @@
 //   entry        travelling into the portal: a deep reverse swell (opening low-pass) + rising sub
 //   immersion    inside the energy: a smooth, slowly breathing fluid texture and a deep drone
 // One-shots (direction-aware; cooldowns + the intro's hysteresis prevent repeats):
-//   eye · transition · lamp (an energy system waking: low resonance, filtered energy, soft ignition, warm
+//   swell · unveil · lamp (an energy system waking: low resonance, filtered energy, soft ignition, warm
 //   fifth; varied and panned) · fragments (start of the convergence) · shard (rare harmonic tine) ·
 //   assembled (harmonic, metallic resolution) · enter (reverse swell) · immerse (fluid bloom) ·
 //   reveal (soft cinematic impact) · settled (refined harmonic resolution, ringing out into silence)
@@ -213,6 +213,23 @@ export function createCinemaAudio(clock: () => number, opts: { check?: boolean }
   lfo(0.045, 0.6, airPan.pan)
   lfo(0.11, 200, airBP.frequency)
 
+  // ── 0650: the mist: a soft, slowly breathing air bed through the colonnade (darker and closer than the wind,
+  // two decorrelated noise voices panned apart), so the new ground mist is heard as much as seen ──────────────
+  const mistG = ctx.createGain()
+  mistG.gain.value = 0
+  mistG.connect(windBus)
+  for (const [off, pan, f] of [[0, -0.55, 640], [0.9, 0.55, 760]] as const) {
+    const n = ctx.createBufferSource(); n.buffer = noise; n.loop = true; n.loopStart = off; n.loopEnd = off + 1
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = f; lp.Q.value = 0.3
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 120
+    const g = ctx.createGain(); g.gain.value = 0.5
+    n.connect(lp).connect(hp).connect(g).connect(panned(pan, mistG))
+    n.start(0, off)
+    persistent.push(n)
+    lfo(0.05 + off * 0.03, 0.22, g.gain) // the mist breathes: slow swells, never a steady hiss
+    lfo(0.07 + off * 0.02, 160, lp.frequency)
+  }
+
   // ── Convergence (the F's fragments) ───────────────────────────────────────────────────────
   const convAir = noiseSrc()
   const convBP = ctx.createBiquadFilter()
@@ -362,7 +379,8 @@ export function createCinemaAudio(clock: () => number, opts: { check?: boolean }
       window.setTimeout(() => { lampVoices-- }, 1500)
       tone(57 * v, 0.05, 0.14, 1.4, 'sine', pan * 0.5, at, 62 * v) // low electrical resonance, gently rising
       filtered(0.018, 240 * v, 720 * v, 0.22, 0.6, 'bandpass', 1.6, pan, at) // filtered energy moving through
-      filtered(0.026, 150, 120, 0.004, 0.05, 'lowpass', 0.7, pan, at) // a soft mechanical ignition
+      filtered(0.02, 180, 1300, 0.05, 0.35, 'lowpass', 0.6, pan, at) // a warm breath of light as it catches (was a hard click)
+      filtered(0.008, 2400, 3600, 0.08, 0.5, 'bandpass', 2.2, pan, at + 0.03) // a faint shimmer on top
       tone(220 * v, 0.009, 0.07, 1.1, 'sine', pan, at + 0.04) // warm activation accent (a fifth)
       tone(329.63 * v, 0.006, 0.08, 1.0, 'sine', pan, at + 0.05)
     } else {
@@ -422,6 +440,7 @@ export function createCinemaAudio(clock: () => number, opts: { check?: boolean }
       heartBus.gain.setTargetAtTime(Math.max(0, 1 - aw * 1.15), T, 0.25)
       ambBus.gain.setTargetAtTime(world * (1 - 0.4 * sm(0.66, 0.84, j)), T, 0.4)
       windBus.gain.setTargetAtTime(world * (0.6 + 0.4 * sm(0.1, 0.35, j)) * (1 - sm(0.66, 0.84, j)), T, 0.5)
+      mistG.gain.setTargetAtTime(0.05 * sm(0.03, 0.14, j) * (1 - sm(0.55, 0.7, j)), T, 0.6)
       // convergence: from the first moving fragment to the locked F
       const conv = sm(0.3, 0.6, j)
       const approach = sm(0.28, 0.36, j) * (1 - sm(0.57, 0.62, j))
@@ -455,8 +474,8 @@ export function createCinemaAudio(clock: () => number, opts: { check?: boolean }
       lastCue.set(key, now)
       const pan = o.pan ?? 0
       switch (id) {
-        case 'eye': if (direction > 0) filtered(0.08, 300, 1100, 1.1, 1.6, 'bandpass', 1.2); break
-        case 'transition': filtered(direction > 0 ? 0.09 : 0.05, direction > 0 ? 180 : 1800, direction > 0 ? 1800 : 180, 0.7, 0.9, 'bandpass', 1.4); break
+        case 'swell': if (direction > 0) filtered(0.08, 300, 1100, 1.1, 1.6, 'bandpass', 1.2); break
+        case 'unveil': filtered(direction > 0 ? 0.09 : 0.05, direction > 0 ? 180 : 1800, direction > 0 ? 1800 : 180, 0.7, 0.9, 'bandpass', 1.4); break
         case 'lamp': lamp(direction, pan, o.i ?? 0); break
         case 'fragments':
           if (direction > 0) filtered(0.03, 200, 620, 1.2, 1.4, 'bandpass', 1.1)
@@ -473,6 +492,13 @@ export function createCinemaAudio(clock: () => number, opts: { check?: boolean }
             bell(659.25, 0.012, 2.4, 0.2, at + 0.09)
             pad([220, 277.18, 329.63], 0.02, 0.28, 3.0, at + 0.04)
           } else filtered(0.018, 700, 260, 0.5, 0.8, 'bandpass', 1.1)
+          break
+        case 'absorb':
+          // WEB-06.2: the F drawn into the portal: an inward suction (bandpass sweeping down) and a soft descending hum
+          if (direction > 0) {
+            filtered(0.034, 2600, 320, 0.9, 1.5, 'bandpass', 1.6)
+            tone(110, 0.016, 1.1, 1.5, 'sine', 0, ctx.currentTime, 82)
+          } else filtered(0.018, 320, 1800, 0.6, 1.0, 'bandpass', 1.4)
           break
         case 'enter':
           if (direction > 0) {

@@ -7,13 +7,14 @@
 import { useEffect, useState } from 'react'
 import { readingLine } from '@/components/blob/anchors'
 
+// WEB-06: the redesigned section order
 const chapters = [
-  { id: 'story', label: 'The spark' },
-  { id: 'about-us', label: 'The method' },
-  { id: 'projects', label: 'Ideas in motion' },
-  { id: 'insights', label: 'The people' },
-  { id: 'partners', label: 'The circle' },
-  { id: 'contact', label: 'Your turn' },
+  { id: 'about', label: 'About' },
+  { id: 'services', label: 'Services' },
+  { id: 'process', label: 'Process' },
+  { id: 'film', label: 'Showcase' },
+  { id: 'collaborations', label: 'Collaborations' },
+  { id: 'contact', label: 'Contact' },
 ]
 
 export function ChapterRail() {
@@ -55,7 +56,7 @@ export function ChapterRail() {
   return (
     <>
       <div className="chapter-progress pointer-events-none fixed inset-x-0 z-40 h-0.5 lg:hidden" aria-hidden="true">
-        <span className="block h-full origin-left bg-[#b23ad6]" style={{ transform: 'scaleX(var(--read, 0))' }} />
+        <span className="block h-full origin-left bg-[#7136D0]" style={{ transform: 'scaleX(var(--read, 0))' }} />
       </div>
       <nav aria-label="Chapters" data-tone={dark ? 'dark' : 'light'} className={`chapter-rail fixed right-5 top-1/2 z-40 hidden -translate-y-1/2 transition-opacity duration-500 lg:block ${active < 0 ? 'pointer-events-none opacity-0' : 'opacity-100'}`}>
         <ol className="flex flex-col items-end gap-3.5">

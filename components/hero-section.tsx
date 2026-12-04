@@ -1,6 +1,7 @@
 'use client'
 
-import { ArrowUpRight } from 'lucide-react'
+import Magnet from '@/components/react-bits/Magnet'
+import { ArrowUpRight, RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { story } from '@/lib/story-content'
 
@@ -138,21 +139,33 @@ export function HeroSection() {
       <img ref={imgRef} src={frameUrl(1)} alt="" aria-hidden="true" className="hero-frames absolute inset-0 h-full w-full object-cover object-left md:object-center" />
       <div className="relative mx-auto grid max-w-7xl items-center gap-14 lg:grid-cols-[1fr_1.05fr]">
         <div className="relative hidden min-h-[430px] lg:block" aria-hidden="true" />
-        <div className={`relative z-10 max-w-xl p-1 lg:justify-self-end lg:p-0 lg:text-[#11142f] lg:[text-shadow:none] text-white [text-shadow:0_2px_18px_rgba(20,16,64,0.72)]`}>
-          <div className={`mb-7 inline-flex rounded-full border px-4 py-2 text-xs font-semibold uppercase tracking-[0.16em] shadow-[inset_0_1px_0_rgba(255,255,255,0.5)] backdrop-blur-lg lg:border-[#e2d9ec] lg:bg-white/75 lg:text-[#6b2a91] border-white/55 bg-white/20 text-white`}>Digital innovation studio</div>
-          <h1 className={`text-5xl font-semibold leading-[0.98] tracking-[-0.05em] sm:text-6xl lg:text-7xl lg:text-[#24264f] text-white`}>{story.hero.title} <span className="text-[#f3c6ff] lg:text-[#8b25cf]">{story.hero.accent}</span></h1>
-          <p className={`mt-6 max-w-md text-lg leading-8 lg:text-[#34364f] text-white/90`}>{story.hero.body}</p>
-          <div className="mt-9 flex flex-wrap items-center gap-4">
-            <a href="#work" className="rounded-full bg-white px-6 py-3.5 text-sm font-semibold text-[#27275c] shadow-lg shadow-[#14102f]/25 transition hover:bg-[#f1dcff] lg:bg-[#27275c] lg:text-white lg:shadow-[#27275c]/20 lg:hover:bg-[#3b3383]">{story.hero.primary} <ArrowUpRight className="ml-2 inline h-4 w-4" /></a>
-            <a href="#contact" className="rounded-full border px-6 py-3.5 text-sm font-semibold transition lg:border-[#d8d1e3] lg:bg-white/70 lg:text-[#27275c] lg:hover:bg-white border-white/50 bg-white/15 text-white backdrop-blur">{story.hero.secondary}</a>
-          </div>
-          <div className={`mt-12 flex items-center gap-8 border-t pt-6 text-sm lg:border-[#d8d1e3] lg:text-[#55566e] border-white/35 text-white/75`}>
-            <div><strong className={`block text-2xl font-semibold lg:text-[#242653] text-white`}>12+</strong> ideas launched</div>
-            <div><strong className={`block text-2xl font-semibold lg:text-[#242653] text-white`}>4.9</strong> partner rating</div>
+        {/* WEB-06: tagline + verified lead, one primary business CTA, one exploration CTA; no statistics. WEB-06.1: no kicker. */}
+        <div className="relative z-10 max-w-xl p-1 text-white [text-shadow:0_2px_18px_rgba(20,16,64,0.72)] lg:justify-self-end lg:p-0 lg:text-[#0B0912] lg:[text-shadow:none]">
+          <h1 className="fs-display max-w-[10ch] text-[clamp(3rem,6.4vw,6.2rem)] lg:max-w-none font-semibold leading-[0.95] tracking-[-0.045em] text-white lg:text-[#0B0912]">
+            {story.hero.title} <span className="text-[#E9D9FF] lg:text-[#7136D0]">{story.hero.accent}</span>
+          </h1>
+          <p className="mt-7 max-w-sm text-lg leading-8 text-white/90 lg:max-w-md lg:text-[#3d3550]">{story.hero.body}</p>
+          <div className="mt-10 flex flex-wrap items-center gap-x-7 gap-y-4">
+            {/* WEB-06.4: a restrained magnetic pull on desktop (React Bits Magnet; off for touch and reduced motion) */}
+            <Magnet padding={70} magnetStrength={5} maxOffset={10}>
+              <a href="#contact" className="fs-btn fs-btn-primary">
+                {story.hero.primary} <ArrowUpRight aria-hidden className="h-4 w-4" />
+              </a>
+            </Magnet>
+            <a href="#process" className="fs-link text-white lg:text-[#0B0912]">{story.hero.secondary}</a>
           </div>
         </div>
       </div>
-      <a href="#story" className={`scroll-cue absolute bottom-8 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.2em] lg:text-[#55566e] text-white/85`}>
+      {/* Sudo pass: the intro is not reachable by scrolling once seen; it can be replayed from here */}
+      <button
+        type="button"
+        onClick={() => window.dispatchEvent(new Event('fs:intro-replay'))}
+        className="intro-replay absolute bottom-8 left-6 z-10 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#4a4060] lg:left-10"
+        aria-label="Replay the cinematic intro"
+      >
+        <RotateCcw aria-hidden className="h-3.5 w-3.5" /> Replay intro
+      </button>
+      <a href="#about" className={`scroll-cue absolute bottom-8 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#4a4060]`}>
         {story.hero.scrollCue}
         <span className="scroll-cue-line" aria-hidden="true" />
       </a>
