@@ -10,8 +10,8 @@
 //   - the aura and the soft shadow (the frames' glow and ground shadow), and a few pixels it plays with;
 //   - formation: it fills in where the dust lands (dust.ts), bottom-up; the eyes power on last, then a smile.
 import {
-  BufferAttribute, BufferGeometry, Group, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Quaternion, ShaderMaterial,
-  type Texture, TextureLoader, Vector3,
+  BufferAttribute, BufferGeometry, Group, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Quaternion, ShaderMaterial, Shape,
+  ShapeGeometry, type Texture, TextureLoader, Vector3,
 } from 'three'
 import { noise } from './shaders'
 import { sudoLook } from './sudo-look'
@@ -21,7 +21,7 @@ const FACE = { x0: -0.4252, x1: 0.4252, y0: 0.0898, y1: 0.6 }
 export const EXPRS = ['neutral', 'lookL', 'lookR', 'lookUp', 'blinkHalf', 'blink', 'happy', 'bigsmile',
   'surprised', 'thinking', 'focused', 'celebrating', 'sleepy', 'dizzy', 'wink', 'love'] as const
 export type Expr = (typeof EXPRS)[number]
-const CELL: Record<Expr, number> = Object.fromEntries(EXPRS.map((e, i) => [e, i])) as Record<Expr, number>
+export const CELL: Record<Expr, number> = Object.fromEntries(EXPRS.map((e, i) => [e, i])) as Record<Expr, number>
 const PIXELS = 7
 
 const vert = /* glsl */ `
@@ -150,10 +150,33 @@ ${sudoLook}
 void main(){ gl_FragColor = vec4(mix(sudoShade(normalize(vN), 0.9), vec3(0.96, 0.92, 1.0), 0.35), uOpacity); }
 `
 
+// WEB-08: the miniature sunglasses (built the first time Sudo puts them on): two rounded dark lenses with a glint and a
+// slim bridge, worn on the front of the dome; drawn over the face
+const shadesVert = /* glsl */ `varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`
+const shadesFrag = /* glsl */ `uniform float uOpacity; varying vec2 vP;
+void main(){
+  float k = clamp((vP.y + 0.1) / 0.2, 0.0, 1.0);
+  vec3 col = mix(vec3(0.05, 0.03, 0.10), vec3(0.22, 0.13, 0.40), k);
+  float glint = 1.0 - smoothstep(0.0, 0.025, abs(vP.x * 0.8 + vP.y - 0.03 - floor((vP.x * 0.8 + vP.y + 0.2) / 0.33) * 0.33 + 0.1));
+  col = mix(col, vec3(0.95, 0.9, 1.0), glint * step(0.0, vP.y) * 0.55);
+  gl_FragColor = vec4(col, uOpacity);
+}`
+function buildShades(): Group {
+  const g = new Group()
+  const mat = new ShaderMaterial({ vertexShader: shadesVert, fragmentShader: shadesFrag, uniforms: { uOpacity: { value: 1 } }, transparent: true, depthTest: false })
+  const rr = (w: number, h: number, r: number) => { const sh = new Shape(); const x = -w / 2, y = -h / 2; sh.moveTo(x + r, y); sh.lineTo(x + w - r, y); sh.quadraticCurveTo(x + w, y, x + w, y + r); sh.lineTo(x + w, y + h - r); sh.quadraticCurveTo(x + w, y + h, x + w - r, y + h); sh.lineTo(x + r, y + h); sh.quadraticCurveTo(x, y + h, x, y + h - r); sh.lineTo(x, y + r); sh.quadraticCurveTo(x, y, x + r, y); return new ShapeGeometry(sh, 6) }
+  for (const sx of [-1, 1]) { const lens = new Mesh(rr(0.27, 0.2, 0.08), mat); lens.position.x = sx * 0.165; lens.rotation.y = sx * 0.18; lens.renderOrder = 8.6; g.add(lens) }
+  const bridge = new Mesh(rr(0.09, 0.035, 0.015), mat); bridge.position.y = 0.05; bridge.renderOrder = 8.6; g.add(bridge)
+  g.visible = false
+  return g
+}
+
 type U = Record<string, { value: unknown }>
 export type Mascot = {
   group: Group; body: Mesh; u: U; halo: Mesh; haloU: U; pixels: InstancedMesh; pixU: U
   targets: Float32Array; forms: Float32Array; dispose: () => void
+  faceZ: number // the dome's front surface at eye height (for props worn on the face)
+  props: { shades: Group | null } // WEB-08: temporary props, built on first use
 }
 
 export async function loadMascot(): Promise<Mascot | null> {
@@ -189,6 +212,9 @@ export async function loadMascot(): Promise<Mascot | null> {
     const wob = Math.sin(x * 5.1 + z * 3.7) * Math.cos(y * 4.3 - x * 2.1) * 0.5 + 0.5
     forms[v] = Math.min(0.995, Math.max(0, (y + 1) / 2 * 0.7 + wob * 0.22 + Math.abs(arms[v]!) * 0.08))
   }
+  // the dome's front at eye height (props such as the sunglasses sit on it)
+  let faceZ = 0.7
+  for (let v = 0; v < n; v++) { const x = pos[v * 3]!, y = pos[v * 3 + 1]!, z = pos[v * 3 + 2]!; if (Math.abs(x) < 0.1 && Math.abs(y - 0.43) < 0.06 && z > faceZ) faceZ = z }
   geo.setAttribute('aForm', new BufferAttribute(forms, 1))
   geo.setAttribute('aArm', new BufferAttribute(arms, 1))
   const u: U = {
@@ -218,15 +244,21 @@ export async function loadMascot(): Promise<Mascot | null> {
   const group = new Group()
   group.add(halo, body, pixels)
   group.visible = false
+  const props: Mascot['props'] = { shades: null }
   return {
-    group, body, u, halo, haloU, pixels, pixU, targets: pos, forms,
-    dispose: () => { group.removeFromParent(); geo.dispose(); mat.dispose(); depthMat.dispose(); haloGeo.dispose(); (halo.material as ShaderMaterial).dispose(); pixGeo.dispose(); pixMat.dispose(); faceTex.dispose() },
+    group, body, u, halo, haloU, pixels, pixU, targets: pos, forms, faceZ, props,
+    dispose: () => {
+      group.removeFromParent(); geo.dispose(); mat.dispose(); depthMat.dispose(); haloGeo.dispose(); (halo.material as ShaderMaterial).dispose(); pixGeo.dispose(); pixMat.dispose(); faceTex.dispose()
+      props.shades?.traverse((o) => { const me = o as Mesh; if (me.isMesh) { me.geometry.dispose(); (me.material as ShaderMaterial).dispose() } })
+    },
   }
 }
 
 // ── behaviour ────────────────────────────────────────────────────────────────────────────────────────────────────
 export type Ctx = 'none' | 'about' | 'discover' | 'design' | 'deliver' | 'products' | 'collab' | 'testimonials' | 'contact' | 'other'
-export type Action = 'look' | 'stretch' | 'yawn' | 'poke' | 'peek' | 'wave' | 'greet' | 'celebrate' | 'land' | 'dizzy' | 'pickup' | 'tap' | 'experiment' | 'nod' | 'doze' | 'wake' | 'idea' | 'twirl' | 'home' | 'clock' | 'shh' | 'cards'
+export type Action = 'look' | 'stretch' | 'yawn' | 'poke' | 'peek' | 'wave' | 'greet' | 'celebrate' | 'land' | 'dizzy' | 'pickup' | 'tap' | 'experiment' | 'nod' | 'doze' | 'wake' | 'idea' | 'twirl' | 'home' | 'clock' | 'shh' | 'cards' | 'boxes' | 'laugh' | 'curious'
+  // WEB-08: tap milestones and rare surprises
+  | 'surprised' | 'shades' | 'dance' | 'stars' | 'glitch' | 'juggle' | 'flip' | 'inspect' | 'bulb'
 export type Frame = {
   dt: number; time: number; reduced: boolean
   form: number                      // formation progress 0..1 (1 = formed)
@@ -234,13 +266,14 @@ export type Frame = {
   pointer: { x: number; y: number } | null // local units relative to the centre (half-height 1)
   dragging: boolean; vel: { x: number; y: number }; speed: number // local units/s
   tap: boolean; landed: boolean; flungHard: boolean; activity: boolean // the visitor did something (wake)
+  tapN: number                      // WEB-08: this tap's place in a run of consecutive taps (0 = not counted)
   lookAt: { x: number; y: number } | null // something to glance at (Contact icon), local units
   idleOk: boolean
   twirl: boolean                    // start a full twirl (docking into Process, arriving home)
   hop: boolean                      // a small hop (undocking)
   flying: number                    // 0..1 travelling under its own power (jetpack): a lean and a stretch
   docked: boolean                   // resting in a section slot (a soft ground shadow)
-  product: string                   // Products: the product in focus ('juant' | 'hear' | 'meetasco')
+  product: string                   // Products: the product in focus ('juant' | 'hear' | 'meetasco' | 'inventries')
 }
 export type State = {
   blinkT: number; nextBlink: number; act: Action | null; actT: number; last: Action | null; idleT: number
@@ -249,14 +282,27 @@ export type State = {
   quiet: number; dizzyT: number; landT: number; tapT: number; pickT: number; celebrateT: number; spinT: number; hopT: number
   lastCtx: Ctx; ctxT: number; tilt: number; turn: number; nod: number
   cellA: number; cellB: number; cellMix: number; shadow: number; lastProduct: string
+  // WEB-08 reaction scheduler: the running reaction's length and priority (1 idle, 2 section/product, 3 the visitor)
+  actDur: number; actPrio: number; danceV: number; rareAt: number; lastRare: Action | null; wasDozing: boolean; starsT: number
 }
 export const newState = (): State => ({
   blinkT: 0, nextBlink: 2.8, act: null, actT: 9, last: null, idleT: 6, sq: 0, sqV: 0, leanX: 0, leanY: 0,
   armL: 0.15, armR: 0.15, armVL: 0, armVR: 0,
   quiet: 0, dizzyT: 9, landT: 9, tapT: 9, pickT: 9, celebrateT: 9, spinT: 9, hopT: 9, lastCtx: 'none', ctxT: 0, tilt: 0, turn: 0, nod: 0,
   cellA: 0, cellB: 0, cellMix: 1, shadow: 0, lastProduct: '',
+  actDur: 0, actPrio: 0, danceV: 0, rareAt: -30, lastRare: null, wasDozing: false, starsT: 9,
 })
-const IDLE: Action[] = ['look', 'stretch', 'yawn', 'poke', 'peek', 'wave']
+const IDLE: Action[] = ['look', 'stretch', 'yawn', 'poke', 'peek', 'wave', 'curious', 'laugh', 'look', 'wave']
+// rare surprises: at most one every 40 s, a 30% chance per idle moment, never the same twice in a row
+const RARE: Action[] = ['glitch', 'juggle', 'flip', 'shades', 'inspect', 'bulb', 'dance']
+const DUR: Partial<Record<Action, number>> = { laugh: 1.1, wave: 2.0, surprised: 1.5, shades: 3.4, dance: 2.8, glitch: 1.1, juggle: 2.9, flip: 1.5, inspect: 2.9, bulb: 2.4 }
+/** One reaction at a time: a new one replaces the running one only at the same or a higher priority (or once it ends). */
+function start(S: State, k: Action, prio: number): boolean {
+  if (S.actT < S.actDur && prio < S.actPrio) return false
+  S.act = k; S.actT = 0; S.actDur = DUR[k] ?? 2.6; S.actPrio = prio
+  if (k === 'dance') S.danceV = Math.floor(Math.random() * 3)
+  return true
+}
 const cl = (v: number) => Math.min(1, Math.max(0, v))
 const sm = (a: number, b: number, v: number) => { const t = cl((v - a) / (b - a)); return t * t * (3 - 2 * t) }
 const M4 = new Matrix4(), Q = new Quaternion(), V = new Vector3(), SC = new Vector3(), E3 = new Vector3()
@@ -266,6 +312,9 @@ const readForced = (): Expr | null => {
   if (forcedFace === undefined) { const q = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('sudoface'); forcedFace = q && (EXPRS as readonly string[]).includes(q) ? (q as Expr) : null }
   return forcedFace
 }
+// review only: ?sudorare=1 makes every idle moment a rare surprise, every ~4 s (to check them); absent otherwise
+let rareReview: boolean | undefined
+const readRare = () => { if (rareReview === undefined) rareReview = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('sudorare') === '1'; return rareReview }
 export const SPIN_TIME = 0.95
 
 /** Expressions, deformation, arms, pixels. Returns an action that just started (for the bubbles), or null. */
@@ -282,19 +331,19 @@ export function updateMascot(m: Mascot, S: State, f: Frame): Action | null {
   if (formed && f.ctx !== S.lastCtx) {
     S.lastCtx = f.ctx; S.ctxT = 0
     if (!reduced) {
-      if (f.ctx === 'about') { S.act = 'greet'; S.actT = 0; started = 'greet' }
-      else if (f.ctx === 'discover') { S.act = 'idea'; S.actT = 0; started = 'idea' }
-      else if (f.ctx === 'design') { S.act = 'experiment'; S.actT = 0; started = 'experiment' }
+      if (f.ctx === 'about') { if (start(S, 'greet', 2)) started = 'greet' }
+      else if (f.ctx === 'discover') { if (start(S, 'idea', 2)) started = 'idea' }
+      else if (f.ctx === 'design') { if (start(S, 'experiment', 2)) started = 'experiment' }
       else if (f.ctx === 'deliver') { S.celebrateT = 0; started = 'celebrate'; S.sqV -= 3 }
-      else if (f.ctx === 'collab' || f.ctx === 'testimonials') { S.act = 'nod'; S.actT = 0; started = 'nod' }
+      else if (f.ctx === 'collab' || f.ctx === 'testimonials') { if (start(S, 'nod', 2)) started = 'nod' }
     }
     if (f.ctx !== 'products') S.lastProduct = ''
   }
   // Products: a small gesture for the product in focus (a clock glance, a secret-keeper "shh", tiny task cards)
   if (formed && !reduced && f.ctx === 'products' && f.product && f.product !== S.lastProduct) {
     S.lastProduct = f.product
-    const g: Action = f.product === 'juant' ? 'clock' : f.product === 'hear' ? 'shh' : 'cards'
-    S.act = g; S.actT = 0; started = started ?? g
+    const g: Action = f.product === 'juant' ? 'clock' : f.product === 'hear' ? 'shh' : f.product === 'inventries' ? 'boxes' : 'cards'
+    if (start(S, g, 2)) started = started ?? g
   }
   S.ctxT += dt
   if (f.twirl && !reduced) { S.spinT = 0; started = started ?? 'twirl' }
@@ -302,24 +351,40 @@ export function updateMascot(m: Mascot, S: State, f: Frame): Action | null {
   // ── the visitor
   if (f.activity) { if (S.quiet > 60) started = started ?? 'wake'; S.quiet = 0 } else S.quiet += dt
   const dozing = !reduced && S.quiet > 60 && formed && !f.dragging
-  if (f.tap) { S.tapT = 0; S.sqV += 4.5; started = 'tap' }
+  if (dozing && !S.wasDozing) started = started ?? 'doze'
+  S.wasDozing = dozing
+  if (f.tap) {
+    S.tapT = 0; S.sqV += 4.5; started = 'tap'
+    // WEB-08: the more the visitor taps (in a row), the more Sudo reveals: a smile or a wave, a tickled giggle, surprise,
+    // sunglasses, a dance, dizzy stars (the 20th tap is the volleyball moment, owned by the Director). Reactions never
+    // block taps: each tap still squashes Sudo, and the count keeps going underneath.
+    if (!reduced) {
+      const n = f.tapN
+      const m2: Action | null = n === 1 ? (Math.random() < 0.55 ? 'wave' : null) : n === 3 ? 'laugh' : n === 5 ? 'surprised' : n === 8 ? 'shades' : n === 10 ? 'dance' : n === 12 ? 'laugh' : null
+      if (m2 && start(S, m2, 3)) started = m2
+      if (n === 15) { S.dizzyT = 0; S.starsT = 0; started = 'stars' }
+    }
+  }
   if (f.dragging && S.pickT > 5) { S.pickT = 0; S.sqV -= 3; started = 'pickup' }
   if (!f.dragging) S.pickT = Math.max(S.pickT, 5.01); else S.pickT = Math.min(S.pickT, 5)
   if (f.landed) { S.landT = 0; S.sqV += 6; started = f.flungHard ? 'dizzy' : 'land'; if (f.flungHard) S.dizzyT = 0 }
-  S.tapT += dt; S.landT += dt; S.dizzyT += dt; S.celebrateT += dt; S.actT += dt; S.spinT += dt; S.hopT += dt
+  S.tapT += dt; S.landT += dt; S.dizzyT += dt; S.starsT += dt; S.celebrateT += dt; S.actT += dt; S.spinT += dt; S.hopT += dt
   if (f.dragging) S.pickT += dt
   // ── idle actions: every ~10–20 s, never the same twice in a row
   S.idleT -= dt
-  const busy = f.dragging || S.tapT < 1.2 || S.landT < 1.4 || S.celebrateT < 1.6 || S.actT < 2.6 || dozing || S.spinT < SPIN_TIME
+  const busy = f.dragging || S.tapT < 1.2 || S.landT < 1.4 || S.celebrateT < 1.6 || S.actT < S.actDur || dozing || S.spinT < SPIN_TIME || S.starsT < 2
   if (!f.idleOk || reduced || !formed) S.idleT = Math.max(S.idleT, 5)
   else if (S.idleT <= 0 && !busy) {
-    const pool = IDLE.filter((k) => k !== S.last)
-    const k = pool[Math.floor(((f.time * 7.31) % 1) * pool.length)]!
-    S.act = k; S.last = k; S.actT = 0; started = k
-    S.idleT = 10 + ((f.time * 3.77) % 1) * 10
+    let k: Action
+    if (readRare() || (f.time - S.rareAt > 40 && Math.random() < 0.3)) { // a rare surprise
+      const rp = RARE.filter((r) => r !== S.lastRare); k = rp[Math.floor(Math.random() * rp.length)]!; S.rareAt = f.time; S.lastRare = k
+    } else { const pool = IDLE.filter((x) => x !== S.last); k = pool[Math.floor(Math.random() * pool.length)]! }
+    start(S, k, 1); S.last = k; started = k
+    S.idleT = readRare() ? 4 : 9 + Math.random() * 10
     if (k === 'stretch') S.sqV -= 4
   }
-  const act = S.actT < 2.6 ? S.act : null
+  const act = S.actT < S.actDur ? S.act : null
+  if (!act) S.actPrio = 0
 
   // ── expression (a cell of the face atlas)
   const p = f.dragging ? null : f.pointer
@@ -341,12 +406,23 @@ export function updateMascot(m: Mascot, S: State, f: Frame): Action | null {
   if (act === 'clock') { expr = S.actT < 1.6 ? 'lookUp' : 'happy' }
   if (act === 'shh') expr = 'wink'
   if (act === 'cards') expr = S.actT < 1.4 ? 'focused' : 'happy'
+  if (act === 'boxes') expr = S.actT < 1.5 ? 'focused' : 'happy'
+  if (act === 'laugh') expr = 'bigsmile'
+  if (act === 'curious') expr = S.actT < 1.1 ? 'lookUp' : S.actT < 2.0 ? 'thinking' : 'happy'
+  if (act === 'surprised') expr = 'surprised'
+  if (act === 'shades') expr = S.actT < 0.5 ? 'focused' : 'happy'
+  if (act === 'dance') expr = S.actT > 2.2 ? 'celebrating' : Math.floor(S.actT * 2.5) % 2 ? 'bigsmile' : 'happy'
+  if (act === 'juggle') expr = S.actT < 0.6 ? 'focused' : 'happy'
+  if (act === 'flip') expr = S.actT < 0.8 ? 'surprised' : 'happy'
+  if (act === 'inspect') { expr = 'focused'; lookX = Math.sin(S.actT * 2.2) * 1.6; lookY = -0.3 }
+  if (act === 'bulb') expr = S.actT < 1.0 ? 'thinking' : 'bigsmile'
+  if (act === 'glitch') expr = EXPRS[Math.floor(S.actT * 14 * 7.3) % EXPRS.length]!
   if (dist < 0.9) expr = 'happy'                                         // hovered
-  if (S.tapT < 1.0) expr = 'bigsmile'
+  if (S.tapT < 1.0 && !(act && S.actPrio >= 3)) expr = 'bigsmile'
   if (f.dragging) expr = f.speed > 2.4 ? 'surprised' : 'happy'           // picked up / wind-swept
   if (S.spinT < SPIN_TIME) expr = 'happy'
   if (S.landT < 0.25) expr = 'blink'
-  if (S.dizzyT < 1.4) expr = 'dizzy'
+  if (S.dizzyT < 1.4 || S.starsT < 2) expr = 'dizzy'
   if (S.celebrateT < 1.6) expr = 'celebrating'
   if (dozing) expr = 'sleepy'
   if (f.form < 0.999 && f.form >= 0.93) expr = f.form < 0.975 ? 'neutral' : 'happy' // eyes on, then a smile
@@ -370,12 +446,15 @@ export function updateMascot(m: Mascot, S: State, f: Frame): Action | null {
   S.cellMix = Math.min(1, S.cellMix + dt / (quick || reduced ? 0.03 : 0.08))
   ;(u.uCell!.value as Vector3).set(S.cellA, S.cellB, S.cellMix)
   u.uGlow!.value = dozing ? 0.82 : 1
+  if (act === 'glitch' && !reduced && formed) u.uPower!.value = Math.sin(S.actT * 97) > -0.2 ? 1 : 0.55 // the face flickers
 
   // ── body: springs (squash/stretch), lean into travel, breathing
   const idleBreath = reduced ? 0 : Math.sin(f.time * 4.2 - 0.25) * 0.035      // the frames' gentle squash loop
   const spin = S.spinT < SPIN_TIME ? S.spinT / SPIN_TIME : 1
   const spinSq = spin < 1 ? -Math.sin(spin * Math.PI) * 0.3 : 0
-  const target = (f.dragging ? -Math.min(0.5, f.speed * 0.08) : dist < 0.9 ? 0.12 : 0) + landing - f.flying * 0.18 + spinSq
+  const giggle = (act === 'laugh' && S.actT < 1.1 ? Math.sin(S.actT * 30) * 0.14 * (1 - S.actT / 1.1) : 0)
+    + (act === 'dance' ? Math.sin(S.actT * Math.PI * 5) * (S.danceV === 1 ? 0.2 : 0.1) : 0)
+  const target = (f.dragging ? -Math.min(0.5, f.speed * 0.08) : dist < 0.9 ? 0.12 : 0) + landing - f.flying * 0.18 + spinSq + giggle
   S.sqV += (95 * (target - S.sq) - 9 * S.sqV) * dt
   S.sq = reduced ? 0 : Math.max(-0.6, Math.min(0.9, S.sq + S.sqV * dt))
   u.uSquash!.value = S.sq + idleBreath
@@ -393,10 +472,21 @@ export function updateMascot(m: Mascot, S: State, f: Frame): Action | null {
   if (expr === 'thinking') { aR = 0.85; aL = 0.05 }
   if (act === 'shh' && S.actT < 2.2) { aR = 1.05 + Math.sin(f.time * 3) * 0.05; aL = 0.0 } // a hand raised to the mouth: shh
   if (act === 'clock' && S.actT < 2.2) { aL = 0.9; aR = 0.2 }
+  if (act === 'boxes' && S.actT < 2.2) { aR = 0.7 + Math.sin(S.actT * 9) * 0.12; aL = 0.3 } // placing the boxes
+  if (act === 'dance') { const b = S.actT * Math.PI * 2.5
+    if (S.danceV === 0) { aL = 0.6 + Math.sin(b) * 0.6; aR = 0.6 - Math.sin(b) * 0.6 } // the sway
+    else if (S.danceV === 1) { aL = aR = 1.1 + Math.sin(b * 2) * 0.25 } // the hop
+    else { aL = Math.floor(S.actT * 5) % 2 ? 1.2 : -0.2; aR = Math.floor(S.actT * 5) % 2 ? -0.2 : 1.2 } } // the robot
+  if (act === 'juggle') { aL = 0.55 + Math.max(0, Math.sin(S.actT * 7.5)) * 0.4; aR = 0.55 + Math.max(0, Math.sin(S.actT * 7.5 + Math.PI)) * 0.4 }
+  if (act === 'shades' && S.actT < 0.5) { aL = 1.0; aR = 1.0 } // putting them on
+  if (act === 'inspect') { aR = 0.9; aL = 0.2 }
+  if (act === 'flip' || act === 'surprised') { aL = 0.95; aR = 0.95 }
+  if (act === 'glitch') { aL = 0.15 + (Math.sin(S.actT * 61) > 0 ? 0.6 : 0); aR = 0.15 + (Math.sin(S.actT * 53) > 0 ? 0.6 : 0) }
+  if (act === 'laugh' && S.actT < 1.1) { aL = 0.55 + Math.sin(S.actT * 30) * 0.15; aR = 0.55 - Math.sin(S.actT * 30) * 0.15 }
   if (expr === 'surprised') { aL = 0.95; aR = 0.95 }
   if (act === 'stretch' && S.actT < 1.4) { aL = 1.3; aR = 1.3 }
   if (dozing || expr === 'sleepy') { aL = -0.32; aR = -0.32 }
-  if (S.dizzyT < 1.4) { aL = Math.sin(f.time * 9) * 0.6; aR = -Math.sin(f.time * 9) * 0.6 }
+  if (S.dizzyT < 1.4 || S.starsT < 2) { aL = Math.sin(f.time * 9) * 0.6; aR = -Math.sin(f.time * 9) * 0.6 }
   if (f.dragging) { aL = 0.95 - f.vel.x * 0.08; aR = 0.95 + f.vel.x * 0.08; if (S.pickT < 0.5) { aL += Math.sin(f.time * 30) * 0.3; aR -= Math.sin(f.time * 30) * 0.3 } }
   else if (f.flying > 0.05) { aL = 0.5 - f.vel.x * 0.05; aR = 0.5 + f.vel.x * 0.05 }
   S.armVL += (70 * (aL - S.armL) - 9 * S.armVL) * dt; S.armVR += (70 * (aR - S.armR) - 9 * S.armVR) * dt
@@ -410,7 +500,7 @@ export function updateMascot(m: Mascot, S: State, f: Frame): Action | null {
   const pk = p && !reduced ? cl((1.4 - dist) / 1.0) * 0.6 : 0
   u.uPokeAmt!.value = (u.uPokeAmt!.value as number) + (pk - (u.uPokeAmt!.value as number)) * (1 - Math.exp(-7 * dt))
   // head: a tilt toward the pointer, a shake-off after landing, a nod, a turn, the twirl, a bob and hops
-  const tilt = reduced ? 0 : (p ? Math.max(-1, Math.min(1, -p.x)) * 0.08 : 0) + (S.landT < 1 && S.landT > 0.35 ? Math.sin(S.landT * 28) * 0.12 * (1 - S.landT) : 0) + (act === 'look' ? Math.sin(S.actT * 2.4) * 0.06 : 0)
+  const tilt = reduced ? 0 : (p ? Math.max(-1, Math.min(1, -p.x)) * 0.08 : 0) + (S.landT < 1 && S.landT > 0.35 ? Math.sin(S.landT * 28) * 0.12 * (1 - S.landT) : 0) + (act === 'look' ? Math.sin(S.actT * 2.4) * 0.06 : 0) + (act === 'curious' && S.actT < 2 ? Math.sin(S.actT * 1.6) * 0.16 : 0)
   const turn = reduced ? 0 : (p ? Math.max(-1, Math.min(1, p.x)) * 0.25 : 0) + (act === 'look' ? Math.sin(S.actT * 2.4) * 0.3 : 0) + (f.lookAt ? Math.sign(f.lookAt.x) * 0.25 : 0)
   S.tilt += (tilt - S.tilt) * (1 - Math.exp(-8 * dt)); S.turn += (turn - S.turn) * (1 - Math.exp(-4 * dt))
   S.nod = !reduced && act === 'nod' && S.actT < 1.3 ? Math.sin(S.actT * 10) * 0.14 * (1 - S.actT / 1.3) : 0
@@ -418,8 +508,33 @@ export function updateMascot(m: Mascot, S: State, f: Frame): Action | null {
   const hop = reduced ? 0 : (S.celebrateT < 0.8 ? Math.sin((S.celebrateT / 0.8) * Math.PI) * 0.35 : 0) + (S.tapT < 0.5 ? Math.sin((S.tapT / 0.5) * Math.PI) * 0.12 : 0)
     + (S.hopT < 0.55 ? Math.sin((S.hopT / 0.55) * Math.PI) * 0.4 : 0) + (spin < 1 ? Math.sin(spin * Math.PI) * 0.25 : 0)
   const bob = reduced || f.dragging ? 0 : Math.sin(f.time * (dozing ? 0.8 : 1.6)) * 0.03
-  m.body.position.set(0, hop + bob, 0)
-  m.body.rotation.set(S.nod, S.turn + spinY, S.tilt)
+  // WEB-08: dance moves, the upside-down flip, the glitch's sideways jitter
+  let dx = 0, dy = 0, rz = 0, ry = 0
+  if (act === 'dance' && !reduced) {
+    const b = S.actT * Math.PI * 2.5
+    if (S.danceV === 0) { rz = Math.sin(b) * 0.22; dx = Math.sin(b) * 0.12 }
+    else if (S.danceV === 1) { dy = Math.abs(Math.sin(b)) * 0.3; ry = Math.floor(S.actT * 2.5) * Math.PI * 0.5 * (1 - sm(2.2, 2.8, S.actT)) }
+    else { rz = (Math.floor(S.actT * 5) % 2 ? 1 : -1) * 0.14 * (1 - sm(2.4, 2.8, S.actT)) }
+  }
+  if (act === 'flip' && !reduced) { const t = S.actT; rz = t < 0.45 ? sm(0, 0.45, t) * Math.PI : t < 0.8 ? Math.PI : Math.PI * (1 - sm(0.8, 1.3, t)) + Math.sin(sm(0.8, 1.5, t) * Math.PI * 3) * 0.12 * (1 - sm(1.1, 1.5, t)); dy = Math.sin(sm(0, 1.3, t) * Math.PI) * 0.25 }
+  if (act === 'glitch' && !reduced) dx = (Math.sin(Math.floor(S.actT * 16) * 12.9898) * 43758.5 % 1) * 0.16 - 0.08
+  if (S.starsT < 2 && !reduced) rz += Math.sin(f.time * 7) * 0.08
+  m.body.position.set(dx, hop + bob + dy, 0)
+  m.body.rotation.set(S.nod, S.turn + spinY + ry, S.tilt + rz)
+  // the sunglasses: built on first use, slid down onto the face, then pushed back up and gone
+  const wearing = act === 'shades' && !reduced
+  if (wearing && !m.props.shades) { m.props.shades = buildShades(); m.body.add(m.props.shades) }
+  const sh = m.props.shades
+  if (sh) {
+    sh.visible = wearing && formed
+    if (sh.visible) {
+      const t = S.actT, on = sm(0.15, 0.5, t) * (1 - sm(DUR.shades! - 0.45, DUR.shades!, t))
+      const sq2 = u.uSquash!.value as number, sy = 1 - sq2 * 0.28, sxz = 1 + sq2 * 0.16
+      sh.position.set(0, -1 + (0.43 + 1) * sy + (1 - on) * 0.55, m.faceZ * sxz + 0.02)
+      sh.scale.set(sxz, sy, 1)
+      sh.traverse((o) => { const me = o as Mesh; if (me.isMesh) (me.material as ShaderMaterial).uniforms.uOpacity!.value = on * (u.uOpacity!.value as number) })
+    }
+  }
   // aura and shadow: a soft shadow only while resting in a slot (not while flying)
   S.shadow += ((f.docked && !moving ? 1 : 0.25) - S.shadow) * (1 - Math.exp(-5 * dt))
   m.haloU.uShadow!.value = S.shadow * (1 - Math.min(1, hop * 1.5))
@@ -428,15 +543,40 @@ export function updateMascot(m: Mascot, S: State, f: Frame): Action | null {
   // ── the pixels
   const exp = act === 'experiment' ? S.actT : 9, cel = S.celebrateT
   for (let i = 0; i < PIXELS; i++) {
-    let s = 0, x = 0, y = 0, z = 0.4
+    let s = 0, x = 0, y = 0, z = 0.4, upright = false
     const a = (i / PIXELS) * Math.PI * 2
-    if (exp < 2.6 && !reduced) { // Design: pulls a few pixels out of the air, arranges them into a tiny heart, lets them go
+    if (S.starsT < 2 && !reduced) { // dizzy stars: a little ring orbiting above the head
+      const k = sm(0, 0.2, S.starsT) * (1 - sm(1.7, 2, S.starsT)), ang = a + f.time * 4.2
+      x = Math.cos(ang) * 0.62; y = 1.12 + Math.sin(ang) * 0.14; z = 0.4 + Math.sin(ang) * 0.3; s = (i < 5 ? 0.065 : 0) * k
+    } else if (act === 'juggle' && !reduced) { // juggling three violet particles over its hands
+      const k = sm(0, 0.25, S.actT) * (1 - sm(2.6, 2.9, S.actT))
+      if (i < 3) { const ph = (S.actT * 1.25 + i / 3) % 1, dir = Math.floor(S.actT * 1.25 + i / 3) % 2 ? 1 : -1; x = dir * (0.55 - ph * 1.1); y = 0.35 + Math.sin(ph * Math.PI) * 0.95; s = 0.075 * k }
+    } else if (act === 'inspect' && !reduced) { // a pixel magnifying glass sweeping across, as if debugging the page
+      const k = sm(0, 0.25, S.actT) * (1 - sm(2.6, 2.9, S.actT)), cx = 0.75 + Math.sin(S.actT * 2.2) * 0.35, cy = 0.15
+      if (i < 6) { const an = (i / 6) * Math.PI * 2; x = cx + Math.cos(an) * 0.18; y = cy + Math.sin(an) * 0.18; s = 0.05 * k } else { x = cx + 0.2; y = cy - 0.24; s = 0.06 * k }
+      upright = true
+    } else if (act === 'bulb' && !reduced) { // an idea: a little pixel light bulb above the head that lights up
+      const k = sm(0.1, 0.4, S.actT) * (1 - sm(2.1, 2.4, S.actT)), glow = S.actT > 1.0 ? 1.25 : 1
+      const pts = [[0, 1.62], [-0.12, 1.55], [0.12, 1.55], [-0.14, 1.42], [0.14, 1.42], [-0.05, 1.3], [0.05, 1.3]][i]!
+      x = 0.55 + pts[0]!; y = pts[1]!; s = (i < 5 ? 0.06 * glow : 0.045) * k; upright = true
+    } else if (act === 'glitch' && !reduced) { // pixels shaken loose from the body, snapping back
+      const k = 1 - sm(0.7, 1.1, S.actT), jit = Math.floor(S.actT * 16)
+      x = Math.sin(i * 7.1 + jit) * 0.9; y = 0.2 + Math.cos(i * 3.3 + jit * 1.7) * 0.7; s = 0.06 * k
+    } else if (exp < 2.6 && !reduced) { // Design: pulls a few pixels out of the air, arranges them into a tiny heart, lets them go
       const t = exp / 2.6
       const heart = [[-0.12, 0.08], [0.12, 0.08], [-0.24, 0], [0, -0.0], [0.24, 0], [-0.12, -0.12], [0.12, -0.12]][i]!
       const loose = [Math.cos(a) * 0.9, 0.9 + Math.sin(a) * 0.4]
       const k = sm(0.15, 0.55, t) * (1 - sm(0.85, 1, t))
       x = 1.2 + loose[0]! * (1 - k) * 0.6 + heart[0]! * k * 1.4; y = 0.9 + (loose[1]! - 0.9) * (1 - k) + heart[1]! * k * 1.4
       s = 0.08 * sm(0, 0.15, t) * (1 - sm(0.9, 1, t))
+    } else if (act === 'boxes' && !reduced) { // Inventries: a little stock of boxes, stacked one by one beside its feet
+      const t = S.actT / 2.6, slot = [[0.78, 0], [0.98, 0], [1.18, 0], [0.88, 1], [1.08, 1], [0.98, 2]][i]
+      if (slot) {
+        const drop = sm(0.06 + i * 0.07, 0.16 + i * 0.07, t)
+        x = slot[0]!; y = -0.55 + slot[1]! * 0.19 + (1 - drop) * 0.45
+        s = 0.085 * drop * (1 - sm(0.86, 1, t))
+      }
+      upright = true
     } else if ((act === 'clock' || act === 'cards') && !reduced) { // Products: a pixel clock face / tiny task cards
       const t = S.actT / 2.6, k = sm(0, 0.18, t) * (1 - sm(0.82, 1, t))
       if (act === 'clock') { // six pixels on a ring and one sweeping hand
@@ -454,7 +594,7 @@ export function updateMascot(m: Mascot, S: State, f: Frame): Action | null {
       x = Math.cos(a) * (0.7 + t * 1.0); y = 0.4 + Math.sin(a) * (0.7 + t * 1.0) * 0.8
       s = 0.07 * (1 - t)
     }
-    Q.setFromAxisAngle(E3.set(1, 1, 0).normalize(), f.time * 2 + i)
+    Q.setFromAxisAngle(E3.set(1, 1, 0).normalize(), upright ? 0.12 : f.time * 2 + i)
     M4.compose(V.set(x, y, z), Q, SC.setScalar(s))
     m.pixels.setMatrixAt(i, M4)
   }

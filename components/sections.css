@@ -164,16 +164,23 @@ html.fs-cinema-open .site-nav, html.fs-cinema-open .chapter-rail, html.fs-cinema
 }
 @keyframes pov-rise { from { transform: translateY(105%); } to { transform: none; } }
 
-/* Collaborations (WEB-06.2): one horizontal track, moved by vertical scroll (pinned) or swiped (phones). No boxes. */
-.collab-viewport { --logo-h: clamp(52px, 6.4vw, 104px); position: relative; padding-block: 10px; }
-.collab-viewport.is-swipe { overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; overscroll-behavior-x: contain; }
-.collab-viewport.is-swipe::-webkit-scrollbar { display: none; }
-.collab-track {
-  display: flex; width: max-content; align-items: flex-end; column-gap: clamp(2.5rem, 7vw, 7.5rem); will-change: transform;
-  /* first and last logo line up with the site's content edges */
-  padding-inline: max(1.5rem, calc((100vw - 80rem) / 2 + 2.5rem));
-}
-.collab-viewport.is-swipe .collab-track li { scroll-snap-align: center; }
+/* Collaborations (WEB-08): an automatic, seamless logo marquee (collaborations-section.tsx). No boxes, no borders; the
+   strip fades at both edges. Each list carries its own trailing gap, so one list width is exactly one loop. */
+.collab-viewport { --logo-h: clamp(52px, 6.4vw, 104px); --collab-gap: clamp(2.25rem, 6vw, 6rem); position: relative; padding-block: 10px; overflow: clip; }
+.collab-viewport.is-marquee { touch-action: pan-y; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 7%, #000 93%, transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 7%, #000 93%, transparent 100%); }
+.collab-track { display: flex; width: max-content; will-change: transform; }
+.collab-list { display: flex; flex: none; align-items: flex-end; column-gap: var(--collab-gap); padding-right: var(--collab-gap); }
+/* reduced motion: no movement, a plain horizontally scrollable list aligned with the content edges */
+.collab-viewport.is-static { overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; overscroll-behavior-x: contain; }
+.collab-viewport.is-static::-webkit-scrollbar { display: none; }
+.collab-viewport.is-static .collab-track { will-change: auto; }
+.collab-viewport.is-static .collab-list { padding-inline: max(1.5rem, calc((100vw - 80rem) / 2 + 2.5rem)); }
+.collab-viewport.is-static li { scroll-snap-align: center; }
+.collab-pause:focus { margin-bottom: .75rem; }
+.collab-pause { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; padding: 0 1rem; border-radius: 999px; font-weight: 600; color: #2c2540;
+  background: rgba(11, 9, 18, .05); transition: background .25s ease, color .25s ease; }
+.collab-pause:hover { background: rgba(113, 54, 208, .1); color: #7136D0; }
+.collab-pause:focus-visible { outline: 2px solid #7136D0; outline-offset: 3px; }
 .collab-logo {
   display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 1.1rem;
   min-height: calc(var(--logo-h) * 1.45 + 2.4rem); padding: .5rem .75rem; border-radius: .75rem; cursor: pointer;
@@ -295,7 +302,7 @@ html[data-dimension='on'] .cookie-consent { display: none; }
 /* WEB-06.4 refinement: the mascot companion — speech/thought bubbles, Return and quiet controls */
 .mascot-bubble-anchor { position: fixed; left: 0; top: 0; z-index: 40; pointer-events: none; will-change: transform; }
 .mascot-bubble {
-  position: relative; margin: 0; max-width: 15rem; padding: .62rem 1rem; white-space: nowrap;
+  position: relative; margin: 0; width: max-content; max-width: min(16.5rem, calc(100vw - 2rem)); padding: .62rem 1rem; white-space: normal; text-wrap: balance;
   font: 600 .95rem/1.2 var(--font-studio), ui-sans-serif, sans-serif; letter-spacing: -.01em;
   color: #1c1430; background: #fff; border-radius: 1.1rem;
   box-shadow: 0 1px 0 rgba(113, 54, 208, .08), 0 14px 32px -16px rgba(43, 27, 71, .45);
@@ -330,6 +337,20 @@ html[data-dimension='on'] .cookie-consent { display: none; }
 .mascot-handle.is-on { visibility: visible; }
 .mascot-handle:active { cursor: grabbing; }
 .mascot-handle:focus-visible { outline: 2px solid #7136D0; outline-offset: 4px; }
+/* WEB-08: while the volleyball moment runs, Sudo's canvas rises above the page (its stage panel keeps the scene apart
+   from the copy); the bubble and the Skip control stay above it, the navigation above everything */
+html[data-sudo-egg] .blob-layer { z-index: 35; }
+/* WEB-08: the volleyball moment's Skip control (bottom centre, above the safe area; 44 px tall) */
+.sudo-egg-skip {
+  position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 18px); z-index: 41; display: inline-flex; align-items: center; gap: .45rem;
+  min-height: 44px; padding: 0 1.1rem; border: 0; border-radius: 999px; font-size: .88rem; font-weight: 600; letter-spacing: .01em;
+  color: #F4EFFA; background: rgba(21, 14, 36, .78); box-shadow: 0 10px 30px -14px rgba(0, 0, 0, .6); cursor: pointer;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transform: translateX(-50%); animation: egg-skip-in .4s cubic-bezier(.2, .9, .3, 1) both .6s;
+}
+.sudo-egg-skip:hover { background: rgba(21, 14, 36, .9); }
+.sudo-egg-skip:focus-visible { outline: 2px solid #C9A8FF; outline-offset: 3px; }
+@keyframes egg-skip-in { from { opacity: 0; transform: translate(-50%, 10px); } }
+@media (prefers-reduced-motion: reduce) { .sudo-egg-skip { animation: none; } }
 /* Sudo pass: the call-home dot (only while Sudo is parked somewhere by the visitor): a slim glowing tab at the right
    edge, not a round chat-style button; the hit area is 44 px tall */
 .sudo-call {
@@ -354,7 +375,8 @@ html[data-dimension='on'] .cookie-consent { display: none; }
 @media (prefers-reduced-motion: reduce) { .intro-replay svg, .intro-replay:hover svg { transition: none; transform: none; } }
 
 /* ── Sudo pass (6A): Products we build and run ─────────────────────────────────────────────────────────────────── */
-.products { overflow: hidden; } /* transparent: the page colour follows data-bg, and Sudo (the canvas behind) shows through */
+/* WEB-07: clip, not hidden (a hidden box is a scroll container, which would break the sticky sequence) */
+.products { overflow: clip; } /* transparent: the page colour follows data-bg, and Sudo (the canvas behind) shows through */
 .prod-glow { position: absolute; inset: -20% -10% auto auto; width: 70%; height: 90%; pointer-events: none; opacity: .5;
   background: radial-gradient(closest-side, color-mix(in srgb, var(--acc) 45%, transparent), transparent 70%); transition: background .8s ease; filter: blur(10px); }
 .prod-eyebrow { font-size: .78rem; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: #C9A8FF; }
@@ -417,8 +439,19 @@ html[data-dimension='on'] .cookie-consent { display: none; }
 @keyframes prod-card { from { opacity: 0; transform: translateY(8px); } }
 .prod-track { height: 6px; border-radius: 6px; background: rgba(244, 239, 250, .1); overflow: hidden; }
 .prod-track span { display: block; height: 100%; width: 62%; border-radius: 6px; background: var(--acc); }
+/* WEB-08: Inventries' decorative dashboard (stock levels and stacked boxes) */
+.prod-inv { display: grid; grid-template-columns: 1.25fr 1fr; gap: .7rem; align-items: end; }
+.prod-inv-levels { display: flex; align-items: flex-end; gap: .45rem; height: 96px; padding: .55rem; border-radius: 12px; background: rgba(244, 239, 250, .05); }
+.prod-inv-levels span { flex: 1; height: 100%; display: flex; align-items: flex-end; border-radius: 6px; background: rgba(244, 239, 250, .07); overflow: hidden; }
+.prod-inv-levels i { display: block; width: 100%; height: calc(var(--v) * 100%); border-radius: 6px; background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 90%, white), var(--acc)); transform-origin: 50% 100%; animation: prod-level .7s cubic-bezier(.2, .9, .3, 1) both; animation-delay: calc(var(--k) * 80ms); }
+@keyframes prod-level { from { transform: scaleY(0); } }
+.prod-inv-boxes { display: grid; grid-template-columns: repeat(3, 1fr); gap: .3rem; align-content: end; }
+.prod-inv-boxes i { aspect-ratio: 1; border-radius: 6px; border: 1.5px solid color-mix(in srgb, var(--acc) 75%, white); background: color-mix(in srgb, var(--acc) 22%, transparent);
+  box-shadow: inset 0 -6px 0 -3px color-mix(in srgb, var(--acc) 45%, transparent); animation: prod-box .55s cubic-bezier(.2, 1.2, .3, 1) both; animation-delay: calc(.25s + var(--k) * 70ms); }
+.prod-inv-boxes i:nth-child(-n+3) { grid-row: 2; }
+@keyframes prod-box { from { opacity: 0; transform: translateY(-14px); } }
 @media (prefers-reduced-motion: reduce) {
-  .prod-stage, .prod-col i { animation: none; } .prod-clock-m { animation: none; }
+  .prod-stage, .prod-col i, .prod-inv i { animation: none; } .prod-clock-m { animation: none; }
   .prod-tab { opacity: 1; transform: none; transition: background .2s, border-color .2s, color .2s; }
 }
 
@@ -429,9 +462,17 @@ html[data-dimension='on'] .cookie-consent { display: none; }
 /* the compact pinned layout: the same query as the pin (products-section.tsx), so the section has its final height
    before ScrollTrigger measures it; the top padding clears the floating navbar */
 @media (min-width: 1024px) and (min-height: 680px) and (prefers-reduced-motion: no-preference) {
-  .products { min-height: 100svh; padding-block: clamp(6.5rem, 13vh, 8rem) clamp(1.5rem, 4vh, 3rem); display: flex; align-items: center; }
-  .products > .fs-wrap { width: 100%; }
+    /* WEB-07: top-aligned (centred, the whole column re-centred, heading included, whenever the product copy changed
+     length: a visible jitter and a layout shift on every product change) */
+  .products { height: calc(var(--prod-h, 100svh) + var(--prod-n, 3) * 48svh); padding-block: 0; } /* WEB-08: ~48svh of scroll per product */
+  .products > .prod-sticky { position: sticky; top: var(--prod-stick, 0px); min-height: 100svh; padding-block: clamp(6rem, 12vh, 7.5rem) clamp(1.25rem, 3vh, 2.5rem); display: flex; align-items: flex-start; }
+  .products > .prod-sticky > .fs-wrap { width: 100%; }
   .products .prod-list { margin-top: 1.75rem; }
+  /* WEB-08: four products: a slightly denser selector, so the whole stage still fits a 900 px tall window */
+  .products .fs-lead { margin-top: 1rem; }
+  .products .prod-list { gap: .4rem; }
+  .products .prod-tab { min-height: 54px; padding-block: .55rem; }
+  .products .prod-tab-name { font-size: 1.3rem; }
   .products .prod-stage-ui { min-height: clamp(190px, 24vh, 250px); padding: 1.25rem; }
   .products .prod-stage-copy { padding: 1.5rem 2.25rem 1.75rem; }
   .products .prod-stage-copy .prod-tagline { margin-top: 1rem; }
@@ -449,3 +490,71 @@ html[data-dimension='on'] .cookie-consent { display: none; }
 .prod-stage-copy > :nth-child(5) { animation-delay: .24s; }
 @keyframes prod-copy-in { from { opacity: 0; transform: translateY(12px); } }
 @media (prefers-reduced-motion: reduce) { .products { transition: none; } .prod-stage-ui .prod-ui, .prod-stage-copy > * { animation: none; } }
+
+/* WEB-07: infinite loops pause when they are not visible (each one cost a style recalculation every frame, page-wide
+   while scrolling, Confirmed by an invalidation trace) */
+.sudo-call:not(.is-on) .sudo-call-dot { animation: none; }
+.products:not([data-live]) .prod-clock-m, .products:not([data-live]) .prod-col i, .products:not([data-live]) .prod-inv i { animation-play-state: paused; }
+#top[data-offscreen] .scroll-cue-line::after { animation-play-state: paused; }
+.dim[data-moved] .dim-cue span { animation: none; }
+
+/* ── WEB-07.1: Products on phones, tablets and short windows: the same scroll-driven sequence, composed for the screen.
+   A compact sticky stage (heading, a row of product chips (one per product), the progress rail, a shorter preview and the copy);
+   products-section.tsx measures it (--prod-h) and, if it is taller than the screen, sticks it by its bottom
+   (--prod-stick), so nothing is ever clipped. The section adds about 40svh of scroll per product (WEB-08: from the product count). ───────── */
+@media (prefers-reduced-motion: no-preference) and (max-width: 1023px), (prefers-reduced-motion: no-preference) and (max-height: 679px) {
+  .products { height: calc(var(--prod-h, 100svh) + var(--prod-n, 3) * 40svh); padding-block: 0; } /* WEB-08: ~40svh per product */
+  .products > .prod-sticky { position: sticky; top: var(--prod-stick, 0px); padding: calc(env(safe-area-inset-top) + 5.4rem) 0 .9rem; }
+  .products .prod-sticky > .fs-wrap { gap: .9rem; }
+  .products #products-title { margin-top: .3rem; max-width: none; font-size: clamp(1.7rem, 7.4vw, 2.5rem); line-height: 1.02; }
+  .products .prod-eyebrow { font-size: .72rem; }
+  .products .fs-lead { margin-top: .45rem; font-size: .92rem; line-height: 1.45; max-width: 34rem; }
+  .products .prod-list { display: grid; grid-template-columns: repeat(var(--prod-n, 3), minmax(0, 1fr)); gap: .4rem; margin-top: .95rem; }
+  .products .prod-tab { min-height: 48px; padding: .5rem .4rem .6rem; gap: .15rem; flex-direction: column; align-items: flex-start; justify-content: center; border-radius: 14px; }
+  .products .prod-tab-kind { display: none; }
+  .products .prod-tab-n { font-size: .66rem; }
+  .products .prod-tab-name { font-size: clamp(.74rem, 3.45vw, 1.1rem); letter-spacing: -.01em; }
+  .products .prod-tab::before { left: 12%; right: 12%; top: auto; bottom: 0; width: auto; height: 2px; transform: scaleX(0); }
+  .products .prod-tab[aria-selected='true']::before { transform: scaleX(1); }
+  .products .prod-progress { display: block; position: relative; height: 2px; margin-top: .6rem; border-radius: 2px; background: rgba(244, 239, 250, .12); overflow: hidden; }
+  .products .prod-progress > span { position: absolute; inset: 0; background: var(--acc); transform-origin: 0 50%; transform: scaleX(0); }
+  .products .prod-stage { border-radius: 22px; }
+  .products .prod-stage-ui { min-height: 0; padding: .7rem; }
+  /* the decorative interface preview at about three quarters of its size (zoom also shrinks its layout box) */
+  .products .prod-ui { width: min(100%, 380px); zoom: .52; }
+  .products .prod-stage-copy { padding: .85rem 1.1rem 1rem; }
+  .products .prod-tagline { margin-top: .6rem; font-size: clamp(1.1rem, 4.9vw, 1.5rem); }
+  .products .prod-body { margin-top: .45rem; font-size: .95rem; line-height: 1.5; }
+  .products .prod-points { margin-top: .65rem; display: flex; flex-wrap: wrap; gap: .35rem .9rem; font-size: .88rem; }
+  .products .prod-points li { gap: .45rem; }
+  .products .prod-glyph-ico, .products .prod-glyph-img { width: 38px; height: 38px; }
+  .products .prod-soon { margin-top: .65rem; }
+}
+/* tablets in landscape share the phone composition but with the two columns side by side */
+@media (prefers-reduced-motion: no-preference) and (min-width: 768px) and (max-width: 1023px) {
+  .products .prod-stage-ui { min-height: 150px; }
+}
+
+/* WEB-07.1: phones. Tighter section rhythm (the 6rem top and bottom of every section stacked into ~190px gaps), larger
+   collaboration logos, and a navigation bar opaque enough that text never reads through it while scrolling. */
+@media (max-width: 639px) {
+  .fs-section { padding-block: clamp(4rem, 15vw, 5rem); }
+  .collab-viewport { --logo-h: clamp(60px, 16vw, 76px); }
+}
+@media (max-width: 1023px) {
+  .site-nav { --lg-tint: rgba(250, 248, 252, .82); }
+  html[data-story-theme='dark'] .site-nav { --lg-tint: rgba(21, 14, 36, .9); }
+}
+
+/* WEB-07.1: on phones shorter than 900 px the section's intro line is kept for screen readers only, so the whole
+   product stage fits the screen during the sequence (the heading stays) */
+@media (prefers-reduced-motion: no-preference) and (max-width: 1023px) and (max-height: 899px) {
+  .products .fs-lead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+
+/* WEB-07.2: Sudo's Products spot on phones and tablets: the empty space right of the heading (the heading is kept
+   clear of it), so Sudo rests outside the product card and stays put while the products change */
+@media (max-width: 1023px) {
+  .products .prod-sudo-spot { top: .25rem; width: clamp(80px, 24vw, 120px); height: clamp(80px, 24vw, 120px); }
+  .products #products-title { max-width: calc(100% - clamp(84px, 25vw, 126px)); }
+}

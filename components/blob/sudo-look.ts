@@ -1,4 +1,4 @@
-// Sudo's material and light rig, shared by Sudo's body (and, until 0660, the removed drip liquid), so the dust
+// Sudo's material and light rig, shared by Sudo's body and the twins of the WEB-08 volleyball moment, so the dust
 // and the character read as one substance. Taken from Gio's reference frames (generate_blob.py):
 // orchid-lavender dome → royal violet → deep violet base, a wrap key light from the upper left front, a two-lobe silky
 // sheen, a lavender-magenta Fresnel rim and a thin deep-violet contour at the silhouette. Outputs sRGB (like every

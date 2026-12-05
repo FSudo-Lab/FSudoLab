@@ -117,7 +117,7 @@ export const story = {
     eyebrow: 'Our products',
     title: 'Products we build',
     accent: 'and run.',
-    lead: 'Beyond client work, we make our own software. Three products, each built for one job and built to last.',
+    lead: 'Beyond client work, we make our own software. Four products, each built for one job and built to last.',
     bg: '#150E24',
     items: [
       {
@@ -148,6 +148,19 @@ export const story = {
         body: 'An all-in-one work management workspace that keeps docs, tasks, boards and project tracking in one place.',
         points: ['Docs', 'Tasks and boards', 'Project tracking'],
         accent: '#C13AD1',
+        cta: 'Coming soon',
+      },
+      // WEB-08: Gio's fourth product. The name is exactly "Inventries" (not "Inventories"). Tagline, description,
+      // accent and preview are DRAFT design proposals from the brief; the points only restate that description (no
+      // invented capabilities, integrations, customers, pricing, availability or URL).
+      {
+        id: 'inventries',
+        name: 'Inventries',
+        kind: 'Inventory management',
+        tagline: 'Know your stock. Stay in control.',
+        body: 'An inventory management SaaS designed to help businesses organize and manage their inventory.',
+        points: ['Organize inventory', 'Manage stock', 'Made for businesses'],
+        accent: '#E5AE56',
         cta: 'Coming soon',
       },
     ],

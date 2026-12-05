@@ -41,7 +41,11 @@ export function IntroGate() {
       try { sessionStorage.setItem(INTRO_SEEN_KEY, '1') } catch { /* private mode: it simply plays again next time */ }
       flushSync(() => setShow(false))
       html.dataset.intro = 'done'
-      scrollNow(Math.max(0, y - heroTop))
+      // WEB-07: the browser's scroll anchoring keeps the hero exactly where it is when the intro above it goes (and is
+      // not a layout shift; the manual correction alone counted as a full-viewport shift, CLS 1.0). Fallback only if
+      // anchoring did not apply.
+      const want = Math.max(0, y - heroTop)
+      if (Math.abs(window.scrollY - want) > 2) scrollNow(want)
       refresh()
     }
     // re-measure after the page changed height: ScrollTrigger and the blob's anchors (not a synthetic resize, which

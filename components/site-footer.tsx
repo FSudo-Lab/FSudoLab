@@ -1,4 +1,5 @@
 import { ArrowUp } from 'lucide-react'
+import { SoundToggle } from '@/components/sound-toggle'
 import { story } from '@/lib/story-content'
 
 // Footer (team component; WEB-06.2 refined): a compact professional layout. Brand (small official logo + name and the
@@ -45,7 +46,9 @@ export function SiteFooter() {
         </div>
         <div className="mt-16 flex flex-col justify-between gap-2 border-t border-white/10 pt-6 text-xs text-[#E4DCF2]/68 sm:flex-row">
           <span>© 2026 FSudoLab · Innovation conquers limits.</span>
-          <span className="flex items-center gap-5">
+          <span className="flex flex-wrap items-center gap-x-5">
+            {/* WEB-08: Sudo's sounds (the site's one sound preference) */}
+            <SoundToggle />
             Strategy · Design · Technology
             {/* WEB-06.4: the arrow-only Back to top (through the centre-origin transition, like every internal link) */}
             <a href="#top" aria-label="Back to top" className="footer-top"><ArrowUp aria-hidden className="size-4" /></a>

@@ -127,7 +127,9 @@ export function VideoSection() {
       if (headRef.current) headRef.current.style.opacity = (1 - Math.min(1, e * 1.6)).toFixed(3)
       sec.style.zIndex = e > 0.002 ? '85' : ''
       html.classList.toggle('fs-cinema-open', e > 0.5)
-      html.style.setProperty('--cine-vh', `${vh}px`) // the controls layer centres on the same height as this maths
+      // the controls layer centres on the same height as this maths (WEB-07: written only when it changes; a property
+      // written on <html> every scroll frame restyles the whole page)
+      if (html.style.getPropertyValue('--cine-vh') !== `${vh}px`) html.style.setProperty('--cine-vh', `${vh}px`)
       setActive(e > 0.92)
     }
     let dwell = 0

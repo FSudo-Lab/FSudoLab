@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { mascotBus } from '@/components/blob/mascot-bus'
+import { setSound, soundOn } from '@/components/blob/sudo-sfx'
 
 // Sudo's controls. Sudo is drawn by the site's blob canvas (fixed, behind the page, no pointer events), so this
 // transparent, fixed button follows it on screen (positions written by the canvas into mascotBus). It exists only
@@ -17,6 +18,7 @@ export function MascotHandle() {
   const ref = useRef<HTMLButtonElement>(null)
   const [on, setOn] = useState(false)
   const [away, setAway] = useState(false)
+  const [egg, setEgg] = useState(false)
   const g = useRef({ id: -1, sx: 0, sy: 0, t: 0, type: '', dragging: false, moved: false, hold: 0, lastTap: 0 })
 
   useEffect(() => {
@@ -44,8 +46,18 @@ export function MascotHandle() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // WEB-08: the volleyball moment (BlobScene) owns Sudo while it runs: a Skip control and Escape end it at once
+  useEffect(() => {
+    const on = (e: Event) => setEgg((e as CustomEvent<string>).detail === 'start')
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && mascotBus.egg.active) mascotBus.egg.cancel = true }
+    window.addEventListener('fs:mascot-egg', on)
+    window.addEventListener('keydown', key)
+    return () => { window.removeEventListener('fs:mascot-egg', on); window.removeEventListener('keydown', key) }
+  }, [])
+
   const begin = (x: number, y: number) => {
     const s = g.current
+    if (mascotBus.egg.active) return // never held while the moment runs
     s.dragging = true
     mascotBus.drag.active = true; mascotBus.drag.x = x; mascotBus.drag.y = y
     try { ref.current?.setPointerCapture(s.id) } catch { /* the pointer may already be gone */ }
@@ -67,13 +79,19 @@ export function MascotHandle() {
   const tap = () => {
     const s = g.current
     const now = performance.now()
-    if (now - s.lastTap < 320) { mascotBus.returnHome = true; s.lastTap = 0; return }
+    // a double tap sends a parked Sudo home; otherwise every tap counts (quick taps are a game, not a command)
+    if (now - s.lastTap < 320 && mascotBus.displaced) { mascotBus.returnHome = true; s.lastTap = 0; return }
     s.lastTap = now
     window.dispatchEvent(new CustomEvent('fs:mascot'))
   }
 
   return (
     <>
+    {egg && (
+      <button type="button" className="sudo-egg-skip" onClick={() => { mascotBus.egg.cancel = true }}>
+        Skip <span aria-hidden>✕</span><span className="sr-only"> the Sudo volleyball moment</span>
+      </button>
+    )}
     <button
       type="button"
       className={`sudo-call ${away ? 'is-on' : ''}`}
@@ -89,12 +107,12 @@ export function MascotHandle() {
     <button
       ref={ref}
       type="button"
-      aria-label="Sudo, the FSudoLab lab companion. Press to say hello; drag to move. Escape or a double tap sends Sudo home."
+      aria-label="Sudo, the FSudoLab lab companion. Press to say hello; drag to move. Escape or a double tap sends Sudo home. M turns Sudo’s sounds on or off."
       className={`mascot-handle ${on ? 'is-on' : ''}`}
       tabIndex={on ? 0 : -1}
       aria-hidden={!on}
       onClick={(e) => { if (e.detail === 0) window.dispatchEvent(new CustomEvent('fs:mascot')) }}
-      onKeyDown={(e) => { if (e.key === 'Escape') mascotBus.returnHome = true }}
+      onKeyDown={(e) => { if (e.key === 'Escape') mascotBus.returnHome = true; else if (e.key === 'm' || e.key === 'M') setSound(!soundOn()) }}
       onPointerDown={(e) => {
         if (e.button !== 0) return
         const s = g.current

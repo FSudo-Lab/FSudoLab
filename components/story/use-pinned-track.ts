@@ -11,7 +11,8 @@ export function usePinnedTrack(
   sectionRef: RefObject<HTMLElement | null>,
   trackRef: RefObject<HTMLElement | null>,
   // WEB-06.2: `media` decides when the strip is pinned (default: whenever motion is allowed, as before)
-  { pace = 1.25, itemSelector = '[data-track-item]', media = '(prefers-reduced-motion: no-preference)' }: { pace?: number; itemSelector?: string; media?: string } = {},
+  // WEB-07.1: `mobilePace` (below 768 px) keeps the phone scroll distance short; the distance itself is the track's real overflow
+  { pace = 1.25, mobilePace, itemSelector = '[data-track-item]', media = '(prefers-reduced-motion: no-preference)' }: { pace?: number; mobilePace?: number; itemSelector?: string; media?: string } = {},
 ) {
   const [active, setActive] = useState(0)
   const [pinned, setPinned] = useState(true)
@@ -42,11 +43,15 @@ export function usePinnedTrack(
     // item is plain arithmetic with no layout reads while scrolling.
     let centres: number[] = []
     let viewW = 0
+    // WEB-07.1: the section's height follows width changes only (a phone's address bar resizes innerHeight while
+    // scrolling; re-sizing the section then made the page jump)
+    let lastW = -1, vh = window.innerHeight
     const measure = () => {
-      const vh = window.innerHeight
+      if (window.innerWidth !== lastW) { lastW = window.innerWidth; vh = window.innerHeight }
       viewW = track.parentElement!.clientWidth
       travel = Math.max(0, track.scrollWidth - viewW)
-      section.style.height = `${Math.round(vh + travel * pace)}px`
+      const k = window.innerWidth < 768 && mobilePace !== undefined ? mobilePace : pace
+      section.style.height = `${Math.round(vh + travel * k)}px`
       centres = Array.from(track.querySelectorAll<HTMLElement>(itemSelector)).map((el) => el.offsetLeft + el.offsetWidth / 2)
     }
     const update = () => {
@@ -92,7 +97,7 @@ export function usePinnedTrack(
       section.style.height = ''
       track.style.transform = ''
     }
-  }, [sectionRef, trackRef, pinned, pace, itemSelector])
+  }, [sectionRef, trackRef, pinned, pace, mobilePace, itemSelector])
 
   return { active, pinned }
 }

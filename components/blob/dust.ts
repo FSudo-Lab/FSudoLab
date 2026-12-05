@@ -3,7 +3,7 @@
 // dissolveMask), lift off along the surface normal, then travel on calm curved paths (one shared arc with a little
 // per-grain spread that tightens) onto points of Sudo's surface, each arriving exactly when Sudo's formation reveal
 // reaches its vertex. A pure function of the progress p: scrolling back calls the dust home into the blob.
-// (Replaces the honey-drip liquid; the liquid renderer is recoverable from the 0660 checkpoint and git history.)
+// (The rejected liquid drip is permanently removed; its old renderer survives only in git history and the 0660 checkpoint.)
 import { BufferAttribute, BufferGeometry, Matrix4, Points, ShaderMaterial, Vector3 } from 'three'
 import { dissolveMask, noise } from './shaders'
 

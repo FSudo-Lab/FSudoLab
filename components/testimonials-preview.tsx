@@ -85,7 +85,7 @@ export function TestimonialsPreview() {
               <figcaption className="mt-12 flex items-center gap-5 border-t border-[#0B0912]/12 pt-7">
                 {logos[t.partner] && (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={logos[t.partner]} alt="" width={56} height={56} className="testi-logo" />
+                  <img src={logos[t.partner]} alt="" width={56} height={56} loading="lazy" decoding="async" className="testi-logo" />
                 )}
                 <span>
                   <span className="block text-lg font-semibold">{t.name}</span>

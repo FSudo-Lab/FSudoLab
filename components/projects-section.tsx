@@ -114,6 +114,8 @@ export function ProjectsSection() {
           <img
             src={c.image}
             alt={c.imageAlt}
+            loading="lazy"
+            decoding="async"
             className="size-full object-cover object-top"
             style={pin ? { transform: 'scale(var(--zoom, 1))', transformOrigin: c.detailOrigin } : undefined}
           />

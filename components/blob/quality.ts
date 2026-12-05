@@ -5,8 +5,11 @@
 export type Tier = 'high' | 'medium' | 'low'
 
 export const TIER_SETTINGS: Record<Tier, { segments: number; dpr: [number, number] }> = {
-  high: { segments: 96, dpr: [1, 1.25] }, // a soft blob needs little resolution; more is wasted GPU time
-  medium: { segments: 72, dpr: [1, 1.25] },
+  // WEB-08: the blob itself is soft, but Sudo's face atlas, silhouette and the Contact symbols are not: at 1.25 on a
+  // 2x/3x screen they rendered at ~60% of native resolution (visibly soft). Capable tiers now go up to 2 (1.5 on
+  // medium); the canvas draws only while something is visible and the FPS monitor still steps the tier down.
+  high: { segments: 96, dpr: [1, 2] },
+  medium: { segments: 72, dpr: [1, 1.5] },
   low: { segments: 44, dpr: [1, 1] },
 }
 
@@ -27,6 +30,7 @@ export function detectTier(): Tier {
     const gl = document.createElement('canvas').getContext('webgl')
     const ext = gl?.getExtension('WEBGL_debug_renderer_info')
     renderer = ext && gl ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : ''
+    gl?.getExtension('WEBGL_lose_context')?.loseContext() // WEB-07: release the probe context at once
   } catch {
     // ignore
   }

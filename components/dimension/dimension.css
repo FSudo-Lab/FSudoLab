@@ -81,11 +81,11 @@
 /* ---------- Copy ---------- */
 .dim-copy {
   position: absolute; z-index: 4; left: clamp(24px, 7vw, 120px); right: clamp(24px, 7vw, 120px);
-  bottom: clamp(108px, 17svh, 190px); max-width: 44rem; pointer-events: none;
+  bottom: clamp(152px, 19svh, 200px); max-width: 44rem; pointer-events: none; /* WEB-07: always clears the rail (~146 px) */
   text-shadow: 0 2px 30px rgba(8, 5, 20, .65);
 }
 .dim-ch2 { left: auto; text-align: right; }
-.dim-ch3 { left: 50%; right: auto; width: min(92vw, 60rem); max-width: none; translate: -50% 0; text-align: center; bottom: clamp(96px, 12svh, 140px); }
+.dim-ch3 { left: 50%; right: auto; width: min(92vw, 60rem); max-width: none; translate: -50% 0; text-align: center; bottom: clamp(152px, 19svh, 190px); }
 .dim-ch3 .dim-eyebrow { text-shadow: 0 1px 14px rgba(8, 5, 20, .9); }
 .dim[data-ready='true'] .dim-ch1, .dim[data-ready='true'] .dim-ch2, .dim[data-ready='true'] .dim-ch3 { visibility: hidden; }
 .dim[data-mode='motion']:not([data-ready='true']) .dim-ch1,
@@ -209,3 +209,19 @@ html[data-intro='done'] #dimension { display: none !important; }
 .intro-cover { position: fixed; inset: 0; z-index: 200; background: #020104; opacity: 0; pointer-events: none; transition: opacity .34s ease; }
 .intro-cover.is-on { opacity: 1; pointer-events: auto; }
 @media (prefers-reduced-motion: reduce) { .intro-cover { transition: none; } }
+
+/* WEB-07: phones. The rail (Play, chapters, progress) owns the bottom ~120 px; the chapter copy sits above it, and
+   "Enter the website" gets its own row just above the rail (side by side with Play they collided on narrow screens).
+   Bottom controls clear the home indicator (safe area). */
+@media (max-width: 640px) {
+  .dim-rail { bottom: calc(clamp(14px, 2.4svh, 24px) + env(safe-area-inset-bottom)); gap: 12px; }
+  .dim-rail ol { gap: 14px; }
+  .dim-enter-wrap { left: clamp(16px, 3vw, 40px); right: auto; bottom: calc(132px + env(safe-area-inset-bottom)); }
+  .dim-copy { bottom: calc(150px + env(safe-area-inset-bottom)); }
+  .dim-ch3 { bottom: calc(196px + env(safe-area-inset-bottom)); }
+  .dim-cue { bottom: calc(clamp(20px, 3svh, 32px) + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 640px) and (max-height: 600px) {
+  .dim-title { font-size: clamp(1.7rem, 8vw, 2.2rem); }
+  .dim-title-xl { font-size: clamp(2rem, 10vw, 2.6rem); }
+}

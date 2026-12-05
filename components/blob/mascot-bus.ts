@@ -16,12 +16,14 @@ export const mascotBus = {
   /** Escape / double tap / the call-home dot: back to its slot or companion spot (the Director clears this) */
   returnHome: false,
   context: 'none' as MascotContext,
-  /** formation 0..1 (the drip → Sudo transformation; also the Contact exit, which runs it in reverse) */
+  /** formation 0..1 (the Digital Rebirth: dust → Sudo; also the Contact exit, which runs it in reverse) */
   form: 0,
   /** resting at the edge, leaning in (the companion position) */
   peeking: false,
   /** Cinema Mode open, intro active, etc.: the mascot is suspended */
   suspended: false,
+  /** WEB-08: the hidden volleyball moment is running (it owns Sudo); `cancel` is set by its Skip control or Escape */
+  egg: { active: false, cancel: false },
 }
 // read-only window handle for automated visual checks (Playwright); nothing on the page depends on it
 if (typeof window !== 'undefined') (window as Window & { __fsSudo?: typeof mascotBus }).__fsSudo = mascotBus

@@ -18,7 +18,11 @@ type Mode = { kind: 'pending' } | { kind: 'webgl'; tier: Tier; locked: boolean }
 function webglAvailable() {
   try {
     const c = document.createElement('canvas')
-    return !!(c.getContext('webgl2') || c.getContext('webgl'))
+    // WEB-07: a probe context is released at once (each one used to stay alive; browsers cap live contexts at ~16
+    // and then force-lose the oldest, which could be the website's own canvas after a few replays)
+    const gl = (c.getContext('webgl2') || c.getContext('webgl')) as WebGLRenderingContext | null
+    gl?.getExtension('WEBGL_lose_context')?.loseContext()
+    return !!gl
   } catch {
     return false
   }
@@ -153,14 +157,22 @@ export function BlobStage() {
       }
       return null
     }
+    let lastRead = ''
     const update = () => {
       frame = 0
       const y = navSpace() - 40
       const theme = cardAt(y) ?? sectionAt(y)?.dataset.theme ?? 'light'
-      document.documentElement.dataset.storyTheme = theme
-      // Overall reading progress, for the chapter rail.
+      // WEB-07: only on change (an attribute or custom property written on <html> every scroll frame restyled the whole
+      // page each frame, the largest main-thread cost while scrolling, Confirmed by a trace)
+      if (document.documentElement.dataset.storyTheme !== theme) document.documentElement.dataset.storyTheme = theme
+      // Overall reading progress, for the chapter rail's phone progress bar: written on the bar itself, not on <html>
       const max = document.documentElement.scrollHeight - window.innerHeight
-      document.documentElement.style.setProperty('--read', String(max > 0 ? Math.min(1, window.scrollY / max) : 0))
+      const read = (max > 0 ? Math.min(1, window.scrollY / max) : 0).toFixed(3)
+      if (read !== lastRead) {
+        lastRead = read
+        const bar = document.querySelector<HTMLElement>('.chapter-progress > span')
+        if (bar) bar.style.transform = `scaleX(${read})`
+      }
     }
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(update)

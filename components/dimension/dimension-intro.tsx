@@ -23,6 +23,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { DimensionScene, DimensionTier } from './dimension-scene'
 import { createCinemaAudio, type CinemaAudio } from './cinema-audio'
 import { ANCHORS, getBreakpoint, resolvePose } from '@/components/blob/config'
+import { detectTier } from '@/components/blob/quality'
 import { beatAt, createClock, setBpm } from './heartbeat'
 import './dimension.css'
 
@@ -63,20 +64,21 @@ export const DIMENSION_AUDIO_CUES = [
   { id: 'emergence', p: 1, note: 'website active; the resolution rings out and the soundtrack fades to silence' },
 ] as const
 
+// WEB-07: the website's own detector (cores, memory, pointer, and the GPU renderer string, so software and weak GPUs
+// start low); the sustained frame time then adapts the resolution both ways (the render loop below)
 function pickTier(): DimensionTier {
-  const nav = navigator as Navigator & { deviceMemory?: number }
-  const cores = nav.hardwareConcurrency || 4
-  const memory = nav.deviceMemory ?? 4
-  const coarse = window.matchMedia('(pointer: coarse)').matches
-  if (coarse) return cores >= 6 && memory >= 4 ? 'mid' : 'low'
-  if (cores >= 8 && memory >= 6) return 'high'
-  return cores >= 4 ? 'mid' : 'low'
+  const t = detectTier()
+  return t === 'high' ? 'high' : t === 'medium' ? 'mid' : 'low'
 }
 
 function webglOk() {
   try {
     const c = document.createElement('canvas')
-    return !!(c.getContext('webgl2') || c.getContext('webgl'))
+    // WEB-07: a probe context is released at once (each one used to stay alive; browsers cap live contexts at ~16
+    // and then force-lose the oldest, which could be the website's own canvas after a few replays)
+    const gl = (c.getContext('webgl2') || c.getContext('webgl')) as WebGLRenderingContext | null
+    gl?.getExtension('WEBGL_lose_context')?.loseContext()
+    return !!gl
   } catch {
     return false
   }
@@ -144,6 +146,7 @@ export function DimensionIntro() {
     // ── Rendering: only while the stage is on screen and not yet fully handed over ────────────
     let frames = 0
     let sampleStart = 0
+    let lastDprChange = -1e9, fastWindows = 0, startDpr = 1
     const loop = (now: number) => {
       raf = 0
       if (disposed || !scene) return
@@ -157,12 +160,18 @@ export function DimensionIntro() {
       for (const e of scene.drainEvents()) cue(e.id, e.dir, { pan: e.pan, i: e.i })
       live.current.j = cam.j
       audio.current?.update({ aw: aw.v, p: progress, j: cam.j })
-      // Adaptive resolution: if the device can't hold ~45 fps after warm-up, render fewer pixels.
+      // Adaptive resolution, both ways, with hysteresis and cooldowns (WEB-07): a window of 90 frames after 40 settling
+      // frames; slower than ~45 fps → render fewer pixels (at most every 2.5 s); three windows in a row faster than
+      // ~70 fps of headroom (< 14 ms) → give some back (at most every 6 s, smaller steps up than down). It never flips
+      // back and forth: the gap between 14 and 22 ms is a dead band.
       frames++
       if (frames === 40) sampleStart = now
       if (frames === 130) {
         const ms = (now - sampleStart) / 90
-        if (ms > 22 && scene.dpr > 0.75 && !forceDpr) scene.setDpr(scene.dpr - 0.25)
+        const since = now - lastDprChange
+        if (!forceDpr && ms > 22 && scene.dpr > 0.6 && since > 2500) { scene.setDpr(scene.dpr - 0.25); root.dataset.dpr = String(scene.dpr); lastDprChange = now; fastWindows = 0 }
+        else if (!forceDpr && ms < 14) { fastWindows++; if (fastWindows >= 3 && since > 6000 && scene.dpr < startDpr) { scene.setDpr(Math.min(startDpr, scene.dpr + 0.125)); root.dataset.dpr = String(scene.dpr); lastDprChange = now; fastWindows = 0 } }
+        else fastWindows = 0
         frames = 0
       }
       kick()
@@ -203,6 +212,7 @@ export function DimensionIntro() {
           if (!s) return
           if (disposed) { s.dispose(); return }
           scene = s
+          startDpr = s.dpr; root.dataset.dpr = String(s.dpr) // the starting resolution is also the ceiling the adaptive loop may climb back to
           size()
           if (immerseRGB) scene.setImmerseColor(...immerseRGB)
           scene.render(cam.j, clock(), aw.v, beatAt(clock())) // first frame before revealing the canvas
@@ -233,8 +243,10 @@ export function DimensionIntro() {
     // The website's chrome stays hidden from the first frame until the visitor emerges.
     // Also follows the real scroll position (deep links like /#about can scroll after this runs), so the website's
     // navbar never stays hidden outside the intro.
+    let lastDimP = ''
+    const setDim = (v: 'on' | 'off') => { if (html.dataset.dimension !== v) html.dataset.dimension = v }
     const syncDimension = () => {
-      if (window.scrollY >= (root.offsetHeight - window.innerHeight) * 0.99) html.dataset.dimension = 'off'
+      if (window.scrollY >= (root.offsetHeight - window.innerHeight) * 0.99) setDim('off')
     }
     html.dataset.dimension = window.scrollY < (root.offsetHeight - window.innerHeight) * 0.99 ? 'on' : 'off'
     window.addEventListener('scroll', syncDimension, { passive: true })
@@ -385,9 +397,21 @@ export function DimensionIntro() {
               live.current.aw = aw.v
               audio.current?.update({ aw: aw.v, p: progress, j: cam.j })
               kickPulse()
-              root.style.setProperty('--dim-p', progress.toFixed(4))
+              // WEB-07: write to the document only when a value really changes (each write on <html> invalidated the
+              // whole page's styles on every scroll tick)
+              const dp = progress.toFixed(3)
+              // (WEB-07: written on its two consumers, not as an inherited property on the intro's root, which restyled all
+              // ~50 of its elements on every change)
+              if (dp !== lastDimP) {
+                lastDimP = dp
+                const vig = root.querySelector<HTMLElement>('.dim-vignette'), bar = root.querySelector<HTMLElement>('.dim-progress span')
+                if (vig) vig.style.opacity = String(Math.max(0, 1 - progress * 1.1))
+                if (bar) bar.style.transform = `scaleX(${dp})`
+              }
+              const moved = progress > 0.02
+              if (moved !== root.hasAttribute('data-moved')) root.toggleAttribute('data-moved', moved)
               // the website's chrome returns last, once the blob has landed
-              html.dataset.dimension = progress < 0.99 ? 'on' : 'off'
+              setDim(progress < 0.99 ? 'on' : 'off')
               for (const c of DIMENSION_AUDIO_CUES) {
                 if (c.p <= 0) continue
                 const above = cueAbove.get(c.id) ?? progress >= c.p
@@ -400,7 +424,8 @@ export function DimensionIntro() {
               wasOn = on
               lastP = progress
               // The page's smooth CSS scrolling would fight the scrub and the snap: off while here.
-              html.style.scrollBehavior = progress < 1 ? 'auto' : ''
+              const sb = progress < 1 ? 'auto' : ''
+              if (html.style.scrollBehavior !== sb) html.style.scrollBehavior = sb
               // Arriving at the website: let the team's scene stepper ignore the tail of the gesture.
               if (progress >= 0.999 && !arrived && self.direction > 0) {
                 arrived = true

@@ -52,7 +52,7 @@ export default function Page() {
       <AboutSection />
       <ServicesSection />
       <ProcessSection />
-      {/* Sudo pass (6A): FSudoLab's own products (JuanT, Hear, Meetasco), after "how we work" */}
+      {/* Sudo pass (6A): FSudoLab's own products (JuanT, Hear, Meetasco, Inventries), after "how we work" */}
       <ProductsSection />
       {/* renders only approved projects (none yet); internal preview: ?preview=work */}
       <SelectedWork />

@@ -90,11 +90,27 @@ export function HeroSection() {
       return image
     })
 
-    frames.forEach((image, index) => {
-      image.src = frameUrl(index + 1)
-    })
+    // WEB-07: the 120 frames (~2.9 MB) wait while the cinematic intro is on screen (they competed with the intro's own
+    // loading, badly on slow networks); they start once the intro has handed over, or after 5 s of idle time
+    const html = document.documentElement
+    let started = false, idleT = 0
+    const start = () => {
+      if (started || !isActive) return
+      started = true
+      frames.forEach((image, index) => { image.src = frameUrl(index + 1) })
+    }
+    const mo = new MutationObserver(() => { if (html.dataset.dimension !== 'on') start() })
+    if (html.dataset.dimension === 'on' || (!html.dataset.dimension && document.getElementById('dimension'))) {
+      mo.observe(html, { attributes: true, attributeFilter: ['data-dimension'] })
+      idleT = window.setTimeout(() => {
+        const ric = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback
+        if (ric) ric(start, { timeout: 3000 }); else start()
+      }, 5000)
+    } else start()
 
     return () => {
+      mo.disconnect()
+      window.clearTimeout(idleT)
       isActive = false
       frames.forEach((image) => {
         image.onload = null
@@ -124,7 +140,7 @@ export function HeroSection() {
 
     let onScreen = true
     const hero = document.getElementById('top')
-    const io = new IntersectionObserver(([e]) => { onScreen = !!e?.isIntersecting })
+    const io = new IntersectionObserver(([e]) => { onScreen = !!e?.isIntersecting; hero?.toggleAttribute('data-offscreen', !onScreen) })
     if (hero) io.observe(hero)
     animation = window.setTimeout(advanceFrame, frameDuration)
 

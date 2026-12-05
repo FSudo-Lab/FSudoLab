@@ -1246,6 +1246,7 @@ float gfNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
         if (o instanceof THREE.InstancedMesh) o.dispose()
       })
       renderer.dispose()
+      renderer.forceContextLoss() // WEB-07: release the GPU context now (a replayed intro creates a new one)
     },
   }
   return scene3d

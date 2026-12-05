@@ -56,7 +56,8 @@ export function ChapterRail() {
   return (
     <>
       <div className="chapter-progress pointer-events-none fixed inset-x-0 z-40 h-0.5 lg:hidden" aria-hidden="true">
-        <span className="block h-full origin-left bg-[#7136D0]" style={{ transform: 'scaleX(var(--read, 0))' }} />
+        {/* BlobStage writes the reading progress straight onto this bar (no React re-render, no page-wide restyle) */}
+        <span className="block h-full origin-left [transform:scaleX(0)] bg-[#7136D0]" />
       </div>
       <nav aria-label="Chapters" data-tone={dark ? 'dark' : 'light'} className={`chapter-rail fixed right-5 top-1/2 z-40 hidden -translate-y-1/2 transition-opacity duration-500 lg:block ${active < 0 ? 'pointer-events-none opacity-0' : 'opacity-100'}`}>
         <ol className="flex flex-col items-end gap-3.5">

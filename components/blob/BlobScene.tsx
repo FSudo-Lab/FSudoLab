@@ -1,10 +1,10 @@
 'use client'
 
 // The FSudoLab signature blob, the dust it becomes and Sudo (the mascot), in ONE fixed WebGL canvas. One entity changing
-// state, "Digital Rebirth" (0660, replacing the honey-drip liquid): the hero blob (mesh) dissolves from its surface
+// state, "Digital Rebirth" (0660; the rejected liquid drip is gone for good): the hero blob (mesh) dissolves from its surface
 // behind a luminous front → the digital dust (dust.ts, born exactly at that front) flows on calm curves → Sudo
 // (mascot.ts) forms and powers on. Scroll owns the Hero ↔ About transformation (on a short time-shaped playhead, about
-// a second, faster when the visitor scrolls past) and Sudo while docked in Process; everywhere else Sudo is the visitor's companion: it follows with a
+// 0.75 s, faster when the visitor scrolls past) and Sudo while docked in Process; everywhere else Sudo is the visitor's companion: it follows with a
 // little lag, can be picked up and flown anywhere (jetpack thrust), and comes home on request.
 // Everything per-frame happens in <Director/>'s useFrame with refs (no React state).
 
@@ -21,6 +21,7 @@ import { type Ctx, loadMascot, type Mascot, newState, updateMascot } from './mas
 import { mascotBus } from './mascot-bus'
 import { createThrust, type Thrust } from './thrust'
 import { createDust, type Dust, REBIRTH } from './dust'
+import { createEgg, EGG, type Egg } from './sudo-egg'
 
 type Rig = {
   root: Group | null; body: Mesh | null; icons: (Mesh | null)[]; iconGroup: Group | null; iconK: number[]
@@ -199,8 +200,19 @@ function BlobBody({ rig, segments, tier }: { rig: Rig; segments: number; tier: T
   )
 }
 
+// read-only diagnostics for automated checks (Playwright): scene and GPU memory counts when the volleyball moment
+// starts and ends (proves its temporary objects are removed); nothing on the page depends on it
+const eggLog = (phase: string, st: { scene: { children: unknown[] }; gl: { info: { memory: { geometries: number; textures: number }; programs?: unknown[] | null } } }) => {
+  const w = window as Window & { __fsEggLog?: unknown[] }
+  ;(w.__fsEggLog ??= []).push({ phase, t: Math.round(performance.now()), children: st.scene.children.length, geometries: st.gl.info.memory.geometries, textures: st.gl.info.memory.textures, programs: st.gl.info.programs?.length ?? -1 })
+}
 // scratch objects (no per-frame allocation)
 const DIS_T = new Vector3(), DIS_M = new Matrix4()
+// WEB-07.2: an exact critically damped spring step toward 0 (frame-rate independent): returns [x, v]
+const crit = (x: number, v: number, omega: number, dt: number): [number, number] => {
+  const e = Math.exp(-omega * dt), k = v + omega * x
+  return [(x + k * dt) * e, (v - omega * k * dt) * e]
+}
 
 function Director({ tier, reduced, rig, onLowFps }: { tier: Tier; reduced: boolean; rig: Rig; onLowFps: () => void }) {
   const setFrameloop = useThree((s) => s.setFrameloop)
@@ -209,7 +221,7 @@ function Director({ tier, reduced, rig, onLowFps }: { tier: Tier; reduced: boole
     ready: false, live: false, frames: 0,
     cur: { ...DEFAULT_POSE } as Pose, target: { ...DEFAULT_POSE } as Pose,
     time: 0, lastScroll: 0, scrollVel: 0, squash: 1, squashV: 0, intro: TUNING.introFrom, introV: 0, shapeId: -1,
-    // the transformation playhead (scroll sets the target; the playhead chases it with honey timing)
+    // the transformation playhead (scroll sets the target; the playhead chases it)
     p: 0, pV: 0,
     // Sudo in viewport space (px)
     mascot: newState(), tap: false, act: false,
@@ -217,9 +229,11 @@ function Director({ tier, reduced, rig, onLowFps }: { tier: Tier; reduced: boole
     visX: 0, visY: 0, lock: null as null | { x: number; y: number }, spot: '', fromX: 0, fromY: 0, fromS: 140, travel: 1, tripDist: 0, tripDur: 0.85,
     wasDrag: false, landed: false, flung: false, hide: 1, lastW: 0, lastH: 0, avoid: null as null | { x: number; y: number }, avoidFrame: 0,
     dimOn: false, dimT: -1e9,
-    lag: 0, lagV: 0, peekY: 0.66, peekDeep: 0, peekFrame: 0, lean: 0, exit: 0, lastSpotKey: '', product: '', homing: false, twirlAt: -1, baseX: -1, baseY: -1,
+    lag: 0, lagV: 0, peekY: 0.66, peekDeep: 0, peekMiss: 0, peekFrame: 0, ox: 0, oy: 0, os: 0, ovx: 0, ovy: 0, ovs: 0, stageIdx: -1, lean: 0, exit: 0, lastSpotKey: '', product: '', homing: false, twirlAt: -1, baseX: -1, baseY: -1,
     // contact symbol
     iconT: 0, iconIn: 0,
+    // WEB-08: the hidden volleyball moment (tap count, the running controller, its replay cooldown)
+    taps: 0, tapAt: 0, egg: null as Egg | null, eggCool: 0,
   })
 
   // one page-wide pointer (mouse/pen; touch uses the handle), taps, activity (wakes it up)
@@ -238,6 +252,7 @@ function Director({ tier, reduced, rig, onLowFps }: { tier: Tier; reduced: boole
     const product = (e: Event) => { S.product = String((e as CustomEvent<string>).detail || '') }
     window.addEventListener('fs:product', product)
     return () => {
+      if (S.egg) { S.egg.dispose(); S.egg = null; mascotBus.egg.active = false; delete document.documentElement.dataset.sudoEgg }
       window.removeEventListener('fs:product', product)
       window.removeEventListener('pointermove', move); window.removeEventListener('scroll', act); window.removeEventListener('keydown', act)
       document.documentElement.removeEventListener('pointerleave', leave); window.removeEventListener('blur', leave); window.removeEventListener('fs:mascot', tap)
@@ -251,11 +266,26 @@ function Director({ tier, reduced, rig, onLowFps }: { tier: Tier; reduced: boole
     return () => window.removeEventListener('fs:blob-warm', warm)
   }, [fps])
   useEffect(() => {
-    const apply = () => setFrameloop(document.hidden || document.fullscreenElement ? 'never' : 'always')
+    // WEB-07: while the cinematic intro covers the page this canvas draws nothing, but its per-frame logic (anchor
+    // measuring, Sudo's placement probes, the section map) cost ~40% of the intro's main-thread time under CPU
+    // throttling (Confirmed by a trace). It sleeps while the intro is on, except while its shaders warm up.
+    const html = document.documentElement
+    let mode: 'always' | 'never' | '' = ''
+    const apply = () => {
+      const introOn = html.dataset.dimension === 'on'
+      const next = document.hidden || document.fullscreenElement || (introOn && !rig.warmPending) ? 'never' : 'always'
+      // the per-frame code that hides Sudo's DOM parts (handle, bubbles) does not run while asleep: hide them here
+      if (introOn) { mascotBus.suspended = true; mascotBus.screen.visible = false; mascotBus.context = 'none' }
+      if (next !== mode) { mode = next; setFrameloop(next) }
+    }
+    apply()
+    const mo = new MutationObserver(apply)
+    mo.observe(html, { attributes: true, attributeFilter: ['data-dimension'] })
+    const poll = window.setInterval(apply, 250) // the warm-up starting or finishing
     document.addEventListener('visibilitychange', apply)
     document.addEventListener('fullscreenchange', apply)
-    return () => { document.removeEventListener('visibilitychange', apply); document.removeEventListener('fullscreenchange', apply) }
-  }, [setFrameloop])
+    return () => { mo.disconnect(); window.clearInterval(poll); document.removeEventListener('visibilitychange', apply); document.removeEventListener('fullscreenchange', apply) }
+  }, [setFrameloop, rig])
 
   useFrame((state, delta) => {
     const S = s.current
@@ -354,7 +384,8 @@ function Director({ tier, reduced, rig, onLowFps }: { tier: Tier; reduced: boole
     else {
       const gap = rawP - S.p
       const boost = !inZone ? 2 : gap > 0.5 ? 1.35 : 1
-      const rate = gap > 0 ? 0.95 * boost : 1.3
+      // WEB-08: a direct rebirth, about 0.75 s forward at an ordinary scroll (was ~1.05 s), reverse a little quicker
+      const rate = gap > 0 ? 1.35 * boost : 1.6
       const want = Math.sign(gap) * Math.min(rate, Math.abs(gap) * 7)
       S.pV += (want - S.pV) * damp(12, dt)
       const next = S.p + S.pV * dt
@@ -414,34 +445,49 @@ function Director({ tier, reduced, rig, onLowFps }: { tier: Tier; reduced: boole
       else if (sec === 'testimonials') ctx = 'testimonials'
       else if (sec === 'contact') ctx = 'contact'
       const inProcess = ctx === 'discover' || ctx === 'design' || ctx === 'deliver'
-      // the companion position: peeking in from the right edge (leaning in, part of the body behind the edge), so it
-      // stays present without covering what is being read; trailing the scroll a little, with a soft bob.
-      // It looks for a height where its visible part clears the text blocks; if none, it ducks further out (head only).
+      // the companion position: peeking in from the right edge, leaning in, with most of the body and the whole face in
+      // view (WEB-07.1: about 70% visible; the old deep "head only" peek hid the face on phones), trailing the scroll a
+      // little, with a soft bob. Its size follows the screen. Every 15 frames it tests its projected bounds against the
+      // real text lines (not whole text blocks) and controls in view, at several heights; if no height is clear for half
+      // a second it steps away (dissolves, like at Contact) rather than cover what is being read, and returns once clear.
       const compS = coarse ? 92 : 128
-      const peekS = coarse ? 96 : 124
-      const lagT = reduced ? 0 : Math.max(-70, Math.min(70, -S.scrollVel * 0.045))
-      S.lagV += (110 * (lagT - S.lag) - 15 * S.lagV) * dt; S.lag += S.lagV * dt
-      const peekX = (deep: number) => W - peekS * (0.2 - deep * 0.2) // deep: the head only (both eyes still in view)
+      const peekS = coarse ? Math.max(70, Math.min(92, W * 0.21)) : 124
+      const lagT = reduced ? 0 : Math.max(-18, Math.min(18, -S.scrollVel * 0.015)) // WEB-07.2: a hint of trailing, no bobbing
+      S.lagV += (60 * (lagT - S.lag) - 15.5 * S.lagV) * dt; S.lag += S.lagV * dt
+      const peekX = () => W - peekS * (coarse ? 0.3 : 0.22)
       if (++S.peekFrame % 15 === 1) {
-        const TEXT = 'p, h1, h2, h3, h4, li, blockquote, figcaption, dd, dt, label, .fs-lead'
         const navB2 = document.querySelector('.site-nav')?.getBoundingClientRect().bottom ?? 80
-        // the visible part of a peeking Sudo: from its left edge to the viewport edge
+        const bandL = peekX() - peekS * 0.5
+        // the text lines and controls in the right-hand band of the screen (measured once per check)
+        const blocks: DOMRect[] = []
+        for (const el of document.querySelectorAll<HTMLElement>('main h1, main h2, main h3, main h4, main p, main li, main blockquote, main figcaption, main dd, main dt, main label, main span, footer p, footer li')) {
+          const r = el.getBoundingClientRect()
+          if (r.right < bandL || r.bottom < navB2 || r.top > H || r.width < 2 || el.closest('.collab-viewport')) continue
+          const rg = document.createRange(); rg.selectNodeContents(el)
+          for (const q of rg.getClientRects()) if (q.right > bandL && q.bottom > navB2 && q.top < H && q.width > 1) blocks.push(q)
+        }
+        // a sliding logo strip counts as its fixed window, so logos passing by never make Sudo hop (WEB-07.2)
+        for (const el of document.querySelectorAll<HTMLElement>('.collab-viewport')) {
+          const r = el.getBoundingClientRect()
+          if (r.right > bandL && r.bottom > navB2 && r.top < H && r.width > 1) blocks.push(r)
+        }
+        for (const el of document.querySelectorAll<HTMLElement>(CONTROLS)) {
+          if (el.closest('.mascot-handle, .mascot-bubble-anchor, .sudo-call, .collab-viewport')) continue
+          const r = el.getBoundingClientRect()
+          if (r.right > bandL && r.bottom > navB2 && r.top < H && r.width > 1) blocks.push(r)
+        }
         const covers = (cx: number, cy: number) => {
-          const half = peekS * 0.45, x0 = Math.max(4, cx - half)
-          for (const fx of [0, 0.35, 0.7]) for (const fy of [-0.7, -0.2, 0.3, 0.75]) {
-            const qx = x0 + (W - 4 - x0) * fx, qy = cy + fy * half
-            if (qy < navB2 || qy > H - 4) continue
-            if (document.elementsFromPoint(qx, qy).some((el) => !el.closest('.mascot-handle, .mascot-bubble-anchor, .sudo-call') && (el.matches(TEXT) || !!el.closest(CONTROLS)))) return true
-          }
-          return false
+          const x0 = cx - peekS * 0.5, y0 = cy - peekS * 0.58, y1 = cy + peekS * 0.52
+          if (y0 < navB2 + 6 || y1 > H - 6) return true
+          return blocks.some((q) => q.left < W && q.right > x0 && q.top < y1 && q.bottom > y0)
         }
-        let pick: [number, number] | null = null
-        outerPeek: for (const deep of [0, 1]) for (const fy of [0.66, 0.78, 0.54, 0.88, 0.42]) {
-          if (!covers(peekX(deep), H * fy)) { pick = [fy, deep]; break outerPeek }
-        }
-        if (pick) { S.peekY = pick[0]; S.peekDeep = pick[1] } else { S.peekDeep = 1 }
+        // hysteresis: the current height is kept while it stays clear (re-choosing every check made it hop)
+        let pick: number | null = !covers(peekX(), H * S.peekY) ? S.peekY : null
+        if (pick === null) for (const fy of [0.64, 0.74, 0.54, 0.84, 0.44, 0.9, 0.36, 0.28]) if (!covers(peekX(), H * fy)) { pick = fy; break }
+        if (pick !== null) { S.peekY = pick; S.peekMiss = 0 } else S.peekMiss++
       }
-      let spotX = peekX(S.peekDeep), spotY = H * S.peekY + S.lag + (reduced ? 0 : Math.sin(S.time * 1.3) * 6), spotS = peekS, spotKey = 'companion'
+      S.peekDeep = 0
+      let spotX = peekX(), spotY = H * S.peekY + S.lag + (reduced ? 0 : Math.sin(S.time * 1.3) * 6), spotS = peekS, spotKey = `companion:${S.peekY}`
       if (ctx === 'about' && fr) { spotX = formX; spotY = formY; spotS = formS; spotKey = 'about' }
       else if (inProcess) {
         // docked: Sudo fills about half of the Process column's height, centred in the empty left slot
@@ -450,21 +496,30 @@ function Director({ tier, reduced, rig, onLowFps }: { tier: Tier; reduced: boole
         if (rr) { spotX = rr.left + rr.width / 2; spotY = rr.top + rr.height / 2; spotS = Math.max(150, Math.min((panel?.height ?? rr.height) * 0.5, rr.height * 0.92, rr.width * 0.8)); spotKey = 'process' }
         else {
           const stages = [...document.querySelectorAll<HTMLElement>('[data-mascot-spot="stage"]')]
-          let best: DOMRect | null = null
-          for (const el of stages) { const q = el.getBoundingClientRect(); if (q.bottom > 0 && q.top < H && (!best || Math.abs(q.top + q.height / 2 - H * 0.4) < Math.abs(best.top + best.height / 2 - H * 0.4))) best = q }
-          if (best) { spotX = best.left + best.width / 2; spotY = best.top + best.height / 2; spotS = Math.max(120, Math.min(240, best.height * 0.78)); spotKey = 'stage' }
+          // the stage nearest the reading line, with hysteresis (a new stage must be clearly nearer), one key per stage so
+          // a change of stage is a journey, never a jump
+          const rects = stages.map((el) => el.getBoundingClientRect())
+          const dist = (q: DOMRect) => (q.bottom > 0 && q.top < H ? Math.abs(q.top + q.height / 2 - H * 0.4) : Infinity)
+          let bi = -1
+          rects.forEach((q, i) => { if (dist(q) < (bi < 0 ? Infinity : dist(rects[bi]!))) bi = i })
+          if (bi >= 0 && S.stageIdx >= 0 && rects[S.stageIdx] && bi !== S.stageIdx && dist(rects[S.stageIdx]!) - dist(rects[bi]!) < H * 0.08) bi = S.stageIdx
+          if (bi >= 0 && Number.isFinite(dist(rects[bi]!))) { const best = rects[bi]!; S.stageIdx = bi; spotX = best.left + best.width / 2; spotY = best.top + best.height / 2; spotS = Math.max(120, Math.min(240, best.height * 0.78)); spotKey = `stage:${bi}` }
         }
       }
       else if (ctx === 'products') {
         // Products: Sudo rests beside the heading, never over the copy or the product stage
         const rr = spotEl('[data-mascot-spot="products"]')
-        if (rr) { spotS = Math.min(132, rr.height * 0.8); spotX = rr.left + rr.width / 2; spotY = rr.top + rr.height / 2; spotKey = 'products' }
+        // (WEB-07.2: on the shortest phones the stage sticks by its bottom and the heading, with this spot, scrolls under the
+        // navigation: then Sudo steps away rather than sit over the product card)
+        const navTop = document.querySelector('.site-nav')?.getBoundingClientRect().bottom ?? 80
+        if (rr && rr.top + rr.height * 0.35 > navTop) { spotS = Math.min(132, rr.height * (coarse ? 0.92 : 0.8)); spotX = rr.left + rr.width / 2; spotY = rr.top + rr.height / 2; spotKey = 'products' }
+        else if (rr) spotKey = 'products-away'
       }
-      const dockKey = spotKey === 'process' || spotKey === 'stage'
+      const dockKey = spotKey === 'process' || spotKey.startsWith('stage')
       if (S.mx < 0) { S.mx = formX; S.my = formY; S.msize = formS }
       // docking points reclaim Sudo: entering Process brings it home to the slot
       let twirl = false, hop = false
-      const wasDock = S.lastSpotKey === 'process' || S.lastSpotKey === 'stage'
+      const wasDock = S.lastSpotKey === 'process' || S.lastSpotKey.startsWith('stage')
       if (P >= 0.999 && spotKey !== S.lastSpotKey) {
         if (dockKey && !wasDock) { if (S.owner === 'visitor') S.owner = 'section'; if (S.owner === 'section') twirl = true }
         if (!dockKey && wasDock && S.owner === 'section') hop = true
@@ -481,7 +536,9 @@ function Director({ tier, reduced, rig, onLowFps }: { tier: Tier; reduced: boole
       else if (dragging) { tx = mascotBus.drag.x; ty = mascotBus.drag.y; ts = compS * 1.1 }
       else if (S.owner === 'visitor') { tx = S.visX; ty = S.visY; ts = compS }
       else { tx = spotX; ty = spotY; ts = spotS }
-      if (P >= 0.999 && !dragging && S.owner === 'visitor') {
+      // WEB-08: while the volleyball moment runs it owns Sudo (a court around where Sudo was; nothing else moves it)
+      if (S.egg && P >= 0.999) { tx = S.egg.cx; ty = S.egg.cy; ts = S.egg.mainSize }
+      if (P >= 0.999 && !dragging && S.owner === 'visitor' && !S.egg) {
         if (++S.avoidFrame % 20 === 0) {
           const hh = ts * 0.42
           const probe = [[0, 0], [-0.6, 0], [0.6, 0], [0, -0.6], [0, 0.6]].some(([ax, ay]) =>
@@ -499,31 +556,48 @@ function Director({ tier, reduced, rig, onLowFps }: { tier: Tier; reduced: boole
         }
         if (S.avoid) { tx = S.avoid.x; ty = S.avoid.y }
       } else S.avoid = null
-      // travel between spots smoothly (never teleport): a lifted flight with the jetpack for real trips; follows a
-      // spot exactly while it scrolls with the page
-      const tripKey = P < 0.999 ? 'form' : dragging ? 'drag' : S.owner === 'visitor' ? 'visitor' : spotKey
-      const key = tripKey + (S.avoid ? `:${Math.round(S.avoid.x)},${Math.round(S.avoid.y)}` : '')
+      // ── WEB-07.2: the one motion model. Rendered = target + offset. A change of destination (another anchor, another
+      // stage, another peek height, the hand-over between page-anchored and screen-anchored places, a drag release) is
+      // absorbed into the offset, so the rendered position never jumps; the offset then decays with an exact critically
+      // damped spring that keeps its velocity across retargets (interrupted or reversed journeys stay continuous). A
+      // destination that only moves because its anchor scrolls with the page is followed exactly (no lag behind slots).
+      const tripKey = P < 0.999 ? 'form' : S.egg ? 'egg' : dragging ? 'drag' : S.owner === 'visitor' ? 'visitor' : spotKey
+      const key = tripKey + (S.avoid ? `@${Math.round(S.avoid.x)},${Math.round(S.avoid.y)}` : '')
+      const pxPrev = S.mx, pyPrev = S.my
       if (key !== S.spot) {
-        const fromTrip = S.spot.split(':')[0]
-        S.spot = key; S.fromX = S.mx; S.fromY = S.my; S.fromS = S.msize; S.travel = key === 'drag' ? 1 : 0
-        S.tripDist = fromTrip === tripKey ? 0 : Math.hypot(tx - S.mx, ty - S.my)
-        S.tripDur = dockKey && tripKey !== 'drag' ? 1.15 : 0.85
+        S.spot = key
+        // WEB-08: a new destination while Sudo is far off screen (its old anchor scrolled away, e.g. after Products)
+        // starts the journey just outside the screen edge: the move is invisible, and Sudo glides in instead of diving
+        // in from a thousand pixels away
+        const edge = S.msize * 0.6
+        if (!dragging && P >= 0.999) {
+          S.mx = Math.min(W + edge, Math.max(-edge, S.mx)); S.my = Math.min(H + edge, Math.max(-edge, S.my))
+          S.ovx = Math.max(-1200, Math.min(1200, S.ovx)); S.ovy = Math.max(-1200, Math.min(1200, S.ovy))
+        }
+        S.ox = S.mx - tx; S.oy = S.my - ty; S.os = S.msize - ts
+        S.tripDist = Math.hypot(S.ox, S.oy)
         S.twirlAt = S.homing ? 0.45 : -1
       }
       const prevTravel = S.travel
-      S.travel = Math.min(1, S.travel + dt / S.tripDur)
-      const e = reduced ? 1 : S.travel * S.travel * (3 - 2 * S.travel)
-      const pxPrev = S.mx, pyPrev = S.my
       if (dragging) {
-        // elastic inertia under the pointer
+        // elastic inertia under the pointer (the visitor owns it)
         S.mvx += (240 * (tx - S.mx) - 24 * S.mvx) * dt; S.mvy += (240 * (ty - S.my) - 24 * S.mvy) * dt
         S.mx += S.mvx * dt; S.my += S.mvy * dt
+        S.msize += (ts - S.msize) * damp(6, dt)
+        S.ox = S.mx - tx; S.oy = S.my - ty; S.os = S.msize - ts; S.ovx = S.mvx; S.ovy = S.mvy; S.ovs = 0
+        S.travel = 1
       } else {
-        const lift = reduced || S.tripDist < 60 ? 0 : Math.sin(Math.PI * e) * Math.min(110, S.tripDist * 0.22)
-        S.mx = S.fromX + (tx - S.fromX) * e; S.my = S.fromY + (ty - S.fromY) * e - lift
+        const omega = reduced ? 60 : dockKey ? 7 : 8 // rad/s: settles in about 0.6-0.7 s, no overshoot
+        ;[S.ox, S.ovx] = crit(S.ox, S.ovx, omega, dt)
+        ;[S.oy, S.ovy] = crit(S.oy, S.ovy, omega, dt)
+        ;[S.os, S.ovs] = crit(S.os, S.ovs, omega * 0.9, dt)
+        const left = Math.hypot(S.ox, S.oy)
+        S.travel = S.tripDist > 1 ? Math.min(1, Math.max(0, 1 - left / S.tripDist)) : 1
+        if (left < 0.75) S.travel = 1
+        // real trips rise a little on the way (a flight, with the jetpack), proportional to the distance
+        const lift = reduced || S.tripDist < 80 ? 0 : Math.sin(Math.PI * S.travel) * Math.min(70, S.tripDist * 0.14)
+        S.mx = tx + S.ox; S.my = ty + S.oy - lift; S.msize = ts + S.os
       }
-      S.msize = S.fromS + (ts - S.fromS) * e
-      if (dragging) S.msize += (ts - S.msize) * damp(6, dt)
       const vxp = (S.mx - pxPrev) / Math.max(dt, 1e-3), vyp = (S.my - pyPrev) / Math.max(dt, 1e-3)
       S.vx0 += (vxp - S.vx0) * damp(14, dt); S.vy0 += (vyp - S.vy0) * damp(14, dt)
       // flying home: spin on the way in, land with a squash
@@ -555,7 +629,8 @@ function Director({ tier, reduced, rig, onLowFps }: { tier: Tier; reduced: boole
         else {
           const c2 = clearSpot(S.mx, S.my)
           S.owner = 'visitor'; S.visX = c2.x; S.visY = c2.y
-          S.spot = 'visitor'; S.fromX = S.mx; S.fromY = S.my; S.fromS = S.msize; S.travel = 0; S.tripDist = 0
+          // settle from where it was let go (carrying a little of the throw), never a snap
+          S.spot = 'visitor'; S.ox = S.mx - c2.x; S.oy = S.my - c2.y; S.os = 0; S.ovx = S.mvx * 0.25; S.ovy = S.mvy * 0.25; S.tripDist = Math.hypot(S.ox, S.oy)
         }
       }
       S.wasDrag = dragging
@@ -568,13 +643,15 @@ function Director({ tier, reduced, rig, onLowFps }: { tier: Tier; reduced: boole
       // Contact (and below): Sudo powers down and dissolves (its formation, reversed) so the contact copy and symbols
       // stay clear; it re-forms when the visitor scrolls back up. Never while held.
       const contactTop = geo.sections.find((q) => q.id === 'contact')?.top ?? Infinity
-      const exitWant = P >= 0.999 && !dragging && (ctx === 'contact' || mid >= contactTop) ? 1 : 0
+      // ... and steps away when no clear resting place exists (the peek search above, two failed checks in a row)
+      const noRoom = S.owner === 'section' && !S.egg && ((spotKey.startsWith('companion') && S.peekMiss >= 2) || spotKey === 'products-away')
+      const exitWant = P >= 0.999 && !dragging && (ctx === 'contact' || mid >= contactTop || noRoom) ? 1 : 0
       S.exit = reduced ? exitWant : Math.min(1, Math.max(0, S.exit + (exitWant ? dt / 1.1 : -dt / 0.9)))
       if (S.exit >= 1 && S.owner === 'visitor') S.owner = 'section' // gone: next time it returns to its own place
       const exitE = S.exit * S.exit * (3 - 2 * S.exit)
       const formEff = P < 0.999 ? FM : 1 - exitE * 0.31
       // leaning in from the edge while peeking
-      const leanT = !reduced && spotKey === 'companion' && S.owner === 'section' && !dragging && P >= 0.999 ? 0.3 + S.peekDeep * 0.14 : 0
+      const leanT = !reduced && spotKey.startsWith('companion') && S.owner === 'section' && !dragging && P >= 0.999 ? 0.3 + S.peekDeep * 0.14 : 0
       S.lean += (leanT - S.lean) * damp(4, dt)
       const show = P > REBIRTH.FORM0 - 0.01 && S.hide > 0.02 && formEff > 0.7
       mascotVisible = show
@@ -599,9 +676,37 @@ function Director({ tier, reduced, rig, onLowFps }: { tier: Tier; reduced: boole
       const vel = { x: S.vx0 / half, y: -S.vy0 / half }
       const pxSpeed = Math.hypot(S.vx0, S.vy0)
       const flying = !dragging && S.travel < 1 && S.tripDist > 60 && !reduced ? Math.sin(Math.PI * S.travel) : 0
+      // WEB-08: 20 deliberate taps in a row (each within 1.6 s of the last; drags and scrolling never count: the handle
+      // only reports real taps, one per press) start the volleyball moment; never in the intro, Cinema Mode, the
+      // Contact dissolve, while hidden, held or while a dialog is open; then a cooldown before it can play again
+      const modalOpen = !!document.querySelector('dialog[open]') || document.documentElement.classList.contains('fs-modal-open')
+      // the one count of consecutive taps (each within 1.6 s of the last): it drives Sudo's tap reactions (mascot.ts),
+      // the bubbles (`fs:mascot-taps`) and, at 20, the volleyball moment; the replay cooldown only blocks the moment
+      let tapN = 0
+      if (S.tap) {
+        const ok = show && P >= 0.999 && !suspended && S.exit === 0 && !dragging && !modalOpen && !S.egg
+        if (!ok) S.taps = 0
+        else {
+          S.taps = now - S.tapAt > EGG.GAP_MS ? 1 : S.taps + 1
+          S.tapAt = now
+          tapN = S.taps
+          window.dispatchEvent(new CustomEvent('fs:mascot-taps', { detail: S.taps }))
+          if (S.taps >= EGG.TAPS && now > S.eggCool) {
+            S.taps = 0; tapN = 0
+            const navB3 = document.querySelector('.site-nav')?.getBoundingClientRect().bottom ?? 80
+            S.egg = createEgg(state.scene, M, { x: S.mx, y: S.my, size: S.msize, W, H, navBottom: navB3, reduced })
+            mascotBus.egg.active = true; mascotBus.egg.cancel = false
+            S.mascot.dizzyT = 0
+            window.dispatchEvent(new CustomEvent('fs:mascot-egg', { detail: 'start' }))
+            eggLog('start', state)
+            document.documentElement.dataset.sudoEgg = '1' // the canvas rises above the page while it runs (sections.css)
+          }
+        }
+      }
+      if (S.egg) S.tap = false // taps during the moment are not reactions
       const action = updateMascot(M, S.mascot, {
         dt, time: S.time, reduced, form: formEff, ctx: show && P >= 0.999 && S.exit === 0 ? ctx : 'none', pointer: show ? pointer : null, dragging,
-        vel, speed: Math.hypot(vel.x, vel.y), tap: S.tap && show, landed: S.landed || homeLanding, flungHard: S.flung && S.landed, activity: S.act, lookAt,
+        vel, speed: Math.hypot(vel.x, vel.y), tap: S.tap && show, tapN, landed: S.landed || homeLanding, flungHard: S.flung && S.landed, activity: S.act, lookAt,
         idleOk: show && P >= 0.999 && !suspended && S.exit === 0, twirl: twirl && show, hop: hop && show, flying,
         docked: S.owner === 'section' && (dockKey || spotKey === 'about' || spotKey === 'products') && S.travel >= 1 && !dragging,
         product: S.product,
@@ -611,10 +716,28 @@ function Director({ tier, reduced, rig, onLowFps }: { tier: Tier; reduced: boole
       mascotBus.screen.x = S.mx; mascotBus.screen.y = S.my; mascotBus.screen.r = half * 0.8
       mascotBus.screen.visible = show && P >= 0.999 && !suspended && S.exit < 0.05
       mascotBus.form = formEff
-      mascotBus.peeking = spotKey === 'companion' && S.owner === 'section' && !dragging
+      mascotBus.peeking = spotKey.startsWith('companion') && S.owner === 'section' && !dragging
       mascotBus.displaced = S.owner === 'visitor'
       mascotBus.docked = S.owner === 'section' && dockKey
       ;(window as Window & { __fsSudoSize?: number }).__fsSudoSize = S.msize
+      if (S.egg) {
+        const stop = mascotBus.egg.cancel || suspended || P < 0.999 || exitWant > 0 || modalOpen || !show
+        if (stop) S.egg.cancel()
+        const ef = S.egg.update(dt, W, H, vp.width, vp.height, S.time)
+        if (ef.done) {
+          S.egg.dispose(); S.egg = null; S.eggCool = now + EGG.COOLDOWN_MS
+          mascotBus.egg.active = false; mascotBus.egg.cancel = false
+          S.mascot.landT = 0; S.mascot.sqV += 4 // back in one piece, with a small squash
+          window.dispatchEvent(new CustomEvent('fs:mascot-egg', { detail: 'end' }))
+          eggLog('end', state)
+          delete document.documentElement.dataset.sudoEgg
+        } else {
+          M.group.visible = show && ef.mainVisible
+          M.group.scale.set(M.group.scale.x * ef.mainSx, M.group.scale.y * ef.mainSy, M.group.scale.z)
+          mascotBus.screen.x = ef.speaker.x; mascotBus.screen.y = ef.speaker.y; mascotBus.screen.r = ef.speaker.r
+          mascotVisible = true
+        }
+      }
       // the dust: born on the blob's dissolve front, converging on Sudo's surface
       if (rig.dust) {
         rig.dust.points.visible = !reduced && P > REBIRTH.DIS0 && P < REBIRTH.FORM1 + 0.02 && c.o * handFade > 0.01
