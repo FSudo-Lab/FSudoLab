@@ -10,7 +10,7 @@ export const story = {
     accent: 'limits.',
     body: 'FSudoLab partners with ambitious teams to turn complex challenges into clear, useful, and beautifully engineered digital experiences.', // main-branch hero lead
     primary: 'Start a project', // → #contact
-    secondary: 'See how we work', // → #process
+    secondary: 'See our work', // → http://portfolio.fsudolab.com/
     scrollCue: 'Scroll to explore',
   },
   spark: {
@@ -189,6 +189,8 @@ export const story = {
     chapter: '05 — Showcase',
     title: 'Ideas, turned into real, working software.',
     label: 'FSudoLab showcase film',
+    youtubeId: 'IU1tapENB7I',
+    youtubeUrl: 'https://youtu.be/IU1tapENB7I',
     src: '/video/fsudolab-showcase-1080p.mp4',
     poster: '/video/fsudolab-showcase-poster-2026.jpg', // WEB-06.3 final: an authentic frame of the new film (t = 10.4 s); the old poster files are kept
     duration: '1 min 20 s', // WEB-06.3: the film was replaced with a new 80.07 s version (2026-12-03, 13:26); the old cut was 62 s

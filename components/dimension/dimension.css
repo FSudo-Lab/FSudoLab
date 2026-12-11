@@ -16,7 +16,6 @@
   margin-bottom: -100svh;
   pointer-events: none;
   color: var(--dim-ink);
-  background: #020104;
 }
 @media (max-width: 767px) { .dim { --dim-scroll: 330svh; } }
 

@@ -386,7 +386,13 @@ function Director({ tier, reduced, rig, onLowFps }: { tier: Tier; reduced: boole
     rig.root.visible = false
 
     const coarse = W < 640
-    const spotEl = (sel: string) => { const el = document.querySelector<HTMLElement>(sel); const rr = el?.getBoundingClientRect(); return rr && rr.width > 4 && rr.height > 4 ? rr : null }
+    const spotEl = (sel: string) => {
+      for (const el of document.querySelectorAll<HTMLElement>(sel)) {
+        const rr = el.getBoundingClientRect()
+        if (rr.width > 4 && rr.height > 4) return rr
+      }
+      return null
+    }
     // the formation point: the About spot (where the dust builds Sudo)
     const fr = spotEl('[data-mascot-spot="about"]')
     const formX = fr ? fr.left + fr.width / 2 : W * 0.25, formY = fr ? fr.top + fr.height / 2 : H * 0.5
