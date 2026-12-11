@@ -130,83 +130,9 @@ export function ProductsSection() {
   const ref = useRef<HTMLElement>(null)
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
   const item = c.items[cur]!
-  const curRef = useRef(0)
-  curRef.current = cur
-  const scrolly = useRef<{ start: number; end: number } | null>(null)
-  const bar = useRef<HTMLSpanElement>(null)
 
-  // the scroll-driven sequence (desktop, enough height, motion allowed)
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    let mm: { revert: () => void } | null = null
-    let disposed = false
-    void Promise.all([import('gsap'), import('gsap/ScrollTrigger')]).then(([{ gsap }, { ScrollTrigger }]) => {
-      if (disposed) return
-      gsap.registerPlugin(ScrollTrigger)
-      const n = c.items.length
-      mm = gsap.matchMedia()
-      // WEB-07.1: the sequence on every screen size when motion is allowed (phones included; only reduced motion keeps
-      // the plain tabs). Desktop (≥1024 × 680): a 2.6-screen section, sticky at the top. Phones and short windows: a compact
-      // sticky stage (sections.css) whose height is measured here: the section is that height + 130svh of scroll, and if
-      // the stage is taller than the screen it sticks with its bottom on the screen's bottom (--prod-stick < 0), so no
-      // product content is ever out of reach. Measured on width changes and when the stage grows, never per frame.
-      ;(mm as ReturnType<typeof gsap.matchMedia>).add('(prefers-reduced-motion: no-preference)', () => {
-        const sticky = el.querySelector<HTMLElement>('.prod-sticky')
-        const desk = window.matchMedia('(min-width: 1024px) and (min-height: 680px)')
-        let stick = 0, maxH = 0, lastW = -1, vh = window.innerHeight
-        const size = () => {
-          if (!sticky) return false
-          // (desktop too: a stage taller than a short window, e.g. 1024 × 768, also sticks by its bottom)
-          if (window.innerWidth !== lastW) { lastW = window.innerWidth; vh = window.innerHeight; maxH = 0 }
-          const h = sticky.offsetHeight
-          if (h <= maxH) return false // grow-only: products of different lengths never re-size the page while scrolling
-          maxH = h
-          stick = Math.min(0, Math.round(vh - h))
-          el.style.setProperty('--prod-h', `${h}px`)
-          el.style.setProperty('--prod-stick', `${stick}px`)
-          return true
-        }
-        let refreshT = 0
-        const ro = new ResizeObserver(() => { if (size()) { window.clearTimeout(refreshT); refreshT = window.setTimeout(() => ScrollTrigger.refresh(), 120) } })
-        if (sticky) ro.observe(sticky)
-        const onDesk = () => { maxH = 0; size(); ScrollTrigger.refresh() }
-        desk.addEventListener('change', onDesk)
-        size()
-        const st = ScrollTrigger.create({
-          trigger: el,
-          start: () => `top ${stick}`,
-          invalidateOnRefresh: true,
-          // WEB-07: no JS pin. The section is 2.6 screens tall and its content is CSS-sticky (sections.css), which the
-          // compositor keeps in step with smooth scrolling (the JS pin applied position: fixed a frame late on a fast
-          // wheel: a visible jump and a layout shift at every entry and exit); this trigger only reads the progress
-          end: 'bottom bottom',
-          onUpdate: (self) => {
-            scrolly.current = { start: self.start, end: self.end }
-            if (bar.current) bar.current.style.transform = `scaleX(${self.progress.toFixed(4)})`
-            const idx = Math.min(n - 1, Math.floor(self.progress * n * 0.9999))
-            if (idx !== curRef.current) setCur(idx)
-          },
-          onRefresh: (self) => { scrolly.current = { start: self.start, end: self.end } },
-        })
-        scrolly.current = { start: st.start, end: st.end }
-        return () => { scrolly.current = null; st.kill(); ro.disconnect(); window.clearTimeout(refreshT); desk.removeEventListener('change', onDesk); el.style.removeProperty('--prod-h'); el.style.removeProperty('--prod-stick') }
-      })
-      // created after the sections below it (async import): re-order every trigger by page position before refreshing,
-      // so the film's and the others' positions include this pin's spacer
-      ScrollTrigger.sort()
-      ScrollTrigger.refresh()
-    })
-    return () => { disposed = true; mm?.revert() }
-  }, [c.items.length])
-
-  // one way to choose a product (click, arrows, Home, End): in the scroll sequence, the scroll moves to that product's
-  // band (the section is pinned, so nothing on screen jumps) and the scroll state agrees with the choice
-  const choose = (i: number) => {
-    setCur(i)
-    const sc = scrolly.current
-    if (sc) window.scrollTo({ top: Math.round(sc.start + (sc.end - sc.start) * ((i + 0.5) / c.items.length)), behavior: 'instant' as ScrollBehavior })
-  }
+  // Simple click/tap product selector (no sticky scroll-hijacking on desktop or mobile)
+  const choose = (i: number) => setCur(i)
 
   useEffect(() => {
     const el = ref.current
@@ -277,8 +203,6 @@ export function ProductsSection() {
               </button>
             ))}
           </div>
-          {/* the sequence's progress (only in the scroll-driven mode) */}
-          <span aria-hidden className="prod-progress"><span ref={bar} /></span>
         </div>
 
         <div className="lg:col-span-7">

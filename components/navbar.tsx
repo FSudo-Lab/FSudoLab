@@ -49,7 +49,7 @@ export function Navbar() {
     <nav aria-label="Main" data-lg-refract className="site-nav lg fixed z-50 flex min-h-[76px] items-center justify-between rounded-full px-4 py-2.5 sm:px-6 lg:px-8">
       <a href="#top" className="flex shrink-0 items-center gap-2.5" aria-label="FSudoLab home">
         <Image src={logoUrl} alt="FSudoLab logo" width={64} height={64} className={`h-12 w-12 object-contain transition-[filter,transform] duration-500 ${hasPassedHero ? '' : 'brightness-0 drop-shadow-[0_0_1px_rgba(255,255,255,0.95)]'}`} priority />
-        <span className={`nav-brand hidden origin-left text-lg font-semibold tracking-[-0.03em] text-[#11142f] transition-all duration-500 sm:block ${hasPassedHero ? 'translate-x-0 opacity-100' : '-translate-x-5 opacity-0'}`}>FSudoLab</span>
+        <span className={`nav-brand hidden origin-left text-lg font-semibold tracking-[-0.03em] text-[#11142f] transition-all duration-500 lg:block ${hasPassedHero ? 'translate-x-0 opacity-100' : '-translate-x-5 opacity-0'}`}>FSudoLab</span>
       </a>
       <div className="hidden items-center gap-8 text-sm font-semibold text-[#55566e] lg:flex xl:gap-10">
         {navItems.map((item) => (
@@ -58,7 +58,7 @@ export function Navbar() {
           </a>
         ))}
       </div>
-      <a href="#contact" className="hidden shrink-0 rounded-full md:ml-auto md:mr-3 lg:ml-0 lg:mr-0 bg-[#27275c] px-6 py-3.5 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(39,39,92,0.28)] transition-all hover:-translate-y-0.5 hover:bg-[#3b3383] md:block">
+      <a href="#contact" className="hidden shrink-0 rounded-full bg-[#27275c] px-6 py-3.5 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(39,39,92,0.28)] transition-all hover:-translate-y-0.5 hover:bg-[#3b3383] lg:block">
         Contact us <ArrowUpRight className="ml-1 inline h-4 w-4" />
       </a>
       <button

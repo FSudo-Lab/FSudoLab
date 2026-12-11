@@ -89,8 +89,9 @@ export type DimensionOptions = { tier: DimensionTier; clouds?: boolean; fragment
 
 export async function createDimensionScene(canvas: HTMLCanvasElement, opts: DimensionOptions): Promise<DimensionScene> {
   const { tier } = opts
-  const low = tier === 'low'
-  const maxDpr = opts.forceDpr ?? (tier === 'high' ? 1.5 : tier === 'mid' ? 1.25 : 1)
+  const mobile = typeof window !== 'undefined' && (window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768)
+  const low = tier === 'low' || mobile
+  const maxDpr = opts.forceDpr ?? (mobile ? 1 : tier === 'high' ? 1.5 : tier === 'mid' ? 1.25 : 1)
   let dpr = opts.forceDpr ?? Math.min(window.devicePixelRatio || 1, maxDpr)
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' })
@@ -706,7 +707,7 @@ export async function createDimensionScene(canvas: HTMLCanvasElement, opts: Dime
       [-330, 330, -820, 820, 300, 0.85], [300, 300, -900, 900, 320, 0.8], [10, 70, -720, 620, 230, 0.7],
       [20, 430, -1050, 1200, 420, 0.6], [-560, 230, -560, 600, 260, 0.75], [560, 250, -520, 620, 260, 0.75], [120, 360, -560, 700, 260, 0.5],
     ]
-    for (const [i, [x, y, z, cw, ch, a]] of layout.slice(0, low ? 3 : layout.length).entries()) {
+    for (const [i, [x, y, z, cw, ch, a]] of layout.slice(0, mobile ? 2 : low ? 3 : layout.length).entries()) {
       const m = keep(cloudBase.clone())
       m.uniforms.uSeed.value = i * 1.37 + 0.4
       m.uniforms.uAlpha.value = a

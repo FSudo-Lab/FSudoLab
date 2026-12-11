@@ -476,13 +476,21 @@ function Director({ tier, reduced, rig, onLowFps }: { tier: Tier; reduced: boole
         }
       }
       else if (ctx === 'products') {
-        // Products: Sudo rests beside the heading, never over the copy or the product stage
+        // Products: Sudo rests beside the heading ONLY when clear of the title & lead text;
+        // if the column is narrow and it would overlap text, Sudo stays politely on the right edge (companion peek).
         const rr = spotEl('[data-mascot-spot="products"]')
-        // (WEB-07.2: on the shortest phones the stage sticks by its bottom and the heading, with this spot, scrolls under the
-        // navigation: then Sudo steps away rather than sit over the product card)
+        const titleR = spotEl('#products-title')
+        const leadR = spotEl('#products .fs-lead')
         const navTop = document.querySelector('.site-nav')?.getBoundingClientRect().bottom ?? 80
-        if (rr && rr.top + rr.height * 0.35 > navTop) { spotS = Math.min(132, rr.height * (coarse ? 0.92 : 0.8)); spotX = rr.left + rr.width / 2; spotY = rr.top + rr.height / 2; spotKey = 'products' }
-        else if (rr) spotKey = 'products-away'
+        const hits = (a: DOMRect | null, b: DOMRect | null) =>
+          !!a && !!b && a.left < b.right + 10 && a.right > b.left - 10 && a.top < b.bottom + 6 && a.bottom > b.top - 6
+        const clearOfText = !!rr && !hits(rr, titleR) && !hits(rr, leadR)
+        if (clearOfText && rr.top + rr.height * 0.35 > navTop) {
+          spotS = Math.min(132, rr.height * (coarse ? 0.92 : 0.8))
+          spotX = rr.left + rr.width / 2
+          spotY = rr.top + rr.height / 2
+          spotKey = 'products'
+        }
       }
       const dockKey = spotKey === 'process' || spotKey.startsWith('stage')
       if (S.mx < 0) { S.mx = formX; S.my = formY; S.msize = formS }

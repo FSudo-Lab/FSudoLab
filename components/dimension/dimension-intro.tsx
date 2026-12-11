@@ -92,6 +92,8 @@ export function DimensionIntro() {
   const [mode, setMode] = useState<'pending' | 'motion' | 'still'>('pending')
   const [gl, setGl] = useState<'pending' | 'on' | 'off'>('pending')
   const [loaded, setLoaded] = useState(false)
+  const [needAudioTap, setNeedAudioTap] = useState(false)
+  const unlockRef = useRef<(() => void) | null>(null)
   const audio = useRef<CinemaAudio | null>(null)
   const live = useRef<{ clock: () => number; aw: number; progress: number; j: number; check: boolean }>({ clock: () => 0, aw: 0, progress: 0, j: 0, check: false })
 
@@ -128,25 +130,32 @@ export function DimensionIntro() {
     let tlReady = false
     const markReady = () => { if ((glReady || glOff) && tlReady) setLoaded(true) }
 
-    // Automatic cinematic sound: always on (no on/off button). Attempts to start immediately,
-    // and unlocks cleanly on the first user gesture when the browser blocks autoplay before interaction.
+    // Automatic cinematic sound: always on (no on/off toggle). Attempts to start immediately,
+    // and unlocks cleanly on the first tap/click/key when the browser blocks autoplay before a gesture.
     if (!reduced) {
-      const startAudio = () => {
+      const startAudio = (fromGesture = false) => {
         if (disposed) return
         if (!audio.current) {
           try { audio.current = createCinemaAudio(clock, { check: live.current.check }) } catch { return }
         }
         audio.current.setEnabled(true)
         audio.current.update({ aw: live.current.aw, p: live.current.progress, j: live.current.j })
+        if (fromGesture) setNeedAudioTap(false)
       }
-      startAudio()
-      const unlockEvents = ['pointerdown', 'touchstart', 'keydown', 'click', 'wheel'] as const
+      startAudio(false)
+      // Browsers suspend Web Audio before a real click/tap/key gesture; show a subtle hint until unlocked
+      setNeedAudioTap(true)
+      const unlockEvents = ['pointerdown', 'touchstart', 'keydown', 'click'] as const
       const onGesture = () => {
-        startAudio()
+        startAudio(true)
         unlockEvents.forEach((ev) => window.removeEventListener(ev, onGesture))
       }
+      unlockRef.current = onGesture
       unlockEvents.forEach((ev) => window.addEventListener(ev, onGesture, { passive: true }))
-      cleanups.push(() => unlockEvents.forEach((ev) => window.removeEventListener(ev, onGesture)))
+      cleanups.push(() => {
+        unlockRef.current = null
+        unlockEvents.forEach((ev) => window.removeEventListener(ev, onGesture))
+      })
     }
 
     // The heartbeat as a CSS variable: drives the pre-canvas / no-canvas pulse only.
@@ -387,6 +396,7 @@ export function DimensionIntro() {
       const vigEl = root.querySelector<HTMLElement>('.dim-vignette')
       const barEl = root.querySelector<HTMLElement>('.dim-progress span')
       let lastActive = 0
+      const isTouch = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768
       const ctx = gsap.context(() => {
         const tl = gsap.timeline({
           defaults: { ease: 'none' },
@@ -394,7 +404,7 @@ export function DimensionIntro() {
             trigger: root,
             start: 'top top',
             end: () => `+=${root.offsetHeight - window.innerHeight}`,
-            scrub: 0.65,
+            scrub: isTouch ? 0.25 : 0.65,
             invalidateOnRefresh: true,
             snap: new URLSearchParams(window.location.search).has('nosnap')
               ? undefined
@@ -570,6 +580,12 @@ export function DimensionIntro() {
           {loaded ? 'Ready. Scroll down to begin the introduction, or use Skip intro.' : 'Preparing the cinematic introduction.'}
         </p>
         <div className="dim-chrome">
+          {needAudioTap && mode === 'motion' && (
+            <button type="button" className="dim-tap-sound" onClick={() => unlockRef.current?.()}>
+              <span className="dim-tap-dot" aria-hidden="true" />
+              Tap for sound
+            </button>
+          )}
           <a href="#top" className="dim-skip">
             Skip intro <span aria-hidden="true">↓</span>
           </a>

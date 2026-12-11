@@ -16,13 +16,20 @@
   margin-bottom: -100svh;
   pointer-events: none;
   color: var(--dim-ink);
+  background: #020104;
 }
 @media (max-width: 767px) { .dim { --dim-scroll: 330svh; } }
+
+/* Prevent white page background from peeking beneath the intro when mobile browser address bars collapse/bounce */
+html[data-dimension='on'],
+html[data-dimension='on'] body { background: #020104; }
 
 .dim-stage {
   position: sticky;
   top: 0;
-  height: 100svh;
+  height: 100dvh;
+  min-height: 100svh;
+  background: #020104;
   overflow: hidden;
   isolation: isolate;
   pointer-events: auto;
@@ -133,7 +140,15 @@
 /* pre-promoted: these blurred-glass controls fade during the portal entry; promoting them up front avoids a
    first-use layer rebuild (a measured 120-150 ms stall) at that moment */
 .dim-chrome, .dim-rail { will-change: opacity; }
-.dim-chrome { position: absolute; z-index: 6; top: max(20px, env(safe-area-inset-top)); right: clamp(16px, 3vw, 40px); display: flex; gap: 10px; }
+.dim-chrome { position: absolute; z-index: 6; top: max(20px, env(safe-area-inset-top)); right: clamp(16px, 3vw, 40px); display: flex; gap: 10px; align-items: center; }
+.dim-tap-sound {
+  display: inline-flex; align-items: center; gap: .5em; min-height: 40px; padding: 0 14px; border-radius: 999px;
+  font-size: 12px; font-weight: 500; letter-spacing: .02em; color: rgba(244, 239, 250, .86); cursor: pointer;
+  border: 1px solid rgba(180, 154, 244, .34); background: rgba(19, 14, 30, .72);
+  transition: opacity .35s ease, transform .2s ease;
+}
+.dim-tap-sound:active { transform: scale(.97); }
+.dim-tap-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--dim-violet); box-shadow: 0 0 8px var(--dim-violet); }
 
 .dim-cue {
   position: absolute; z-index: 4; right: clamp(24px, 3vw, 40px); bottom: clamp(28px, 4svh, 44px); margin: 0;
@@ -164,8 +179,9 @@
   .dim-ch3 { bottom: 160px; }
   .dim-rail li .dim-rail-label { display: none; }
   .dim-rail li[aria-current] .dim-rail-label { display: inline; }
-  .dim-rail ol { gap: 14px; }
-  .dim-cue { right: 16px; bottom: 120px; }
+  .dim-rail ol { gap: 12px; font-size: 11px; }
+  .dim-cue { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(74px + env(safe-area-inset-bottom)); white-space: nowrap; }
+  .dim-cue span { height: 22px; }
   .dim-chrome { gap: 8px; }
   .dim-sound, .dim-skip { padding: 0 14px; }
   .dim-enter-wrap { right: 16px; bottom: 74px; }
@@ -217,7 +233,7 @@ html[data-intro='done'] #dimension { display: none !important; }
   .dim-enter-wrap { left: clamp(16px, 3vw, 40px); right: auto; bottom: calc(132px + env(safe-area-inset-bottom)); }
   .dim-copy { bottom: calc(150px + env(safe-area-inset-bottom)); }
   .dim-ch3 { bottom: calc(196px + env(safe-area-inset-bottom)); }
-  .dim-cue { bottom: calc(clamp(20px, 3svh, 32px) + env(safe-area-inset-bottom)); }
+  .dim-cue { bottom: calc(74px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 640px) and (max-height: 600px) {
   .dim-title { font-size: clamp(1.7rem, 8vw, 2.2rem); }
