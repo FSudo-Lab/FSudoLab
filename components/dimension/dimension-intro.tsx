@@ -87,14 +87,11 @@ function webglOk() {
 export function DimensionIntro() {
   const rootRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const api = useRef<{ play: () => void; stop: () => void; enter: () => void }>({ play() {}, stop() {}, enter() {} })
+  const api = useRef<{ enter: () => void }>({ enter() {} })
   const [active, setActive] = useState(0)
-  const [playing, setPlaying] = useState(false)
   const [mode, setMode] = useState<'pending' | 'motion' | 'still'>('pending')
   const [gl, setGl] = useState<'pending' | 'on' | 'off'>('pending')
   const [loaded, setLoaded] = useState(false)
-  const [sound, setSound] = useState(false)
-  const toggleRef = useRef<(() => void) | null>(null)
   const audio = useRef<CinemaAudio | null>(null)
   const live = useRef<{ clock: () => number; aw: number; progress: number; j: number; check: boolean }>({ clock: () => 0, aw: 0, progress: 0, j: 0, check: false })
 
@@ -131,15 +128,37 @@ export function DimensionIntro() {
     let tlReady = false
     const markReady = () => { if ((glReady || glOff) && tlReady) setLoaded(true) }
 
-    // The heartbeat as a CSS variable: drives the pre-WebGL / no-WebGL pulse immediately (no three.js needed).
+    // Automatic cinematic sound: always on (no on/off button). Attempts to start immediately,
+    // and unlocks cleanly on the first user gesture when the browser blocks autoplay before interaction.
+    if (!reduced) {
+      const startAudio = () => {
+        if (disposed) return
+        if (!audio.current) {
+          try { audio.current = createCinemaAudio(clock, { check: live.current.check }) } catch { return }
+        }
+        audio.current.setEnabled(true)
+        audio.current.update({ aw: live.current.aw, p: live.current.progress, j: live.current.j })
+      }
+      startAudio()
+      const unlockEvents = ['pointerdown', 'touchstart', 'keydown', 'click', 'wheel'] as const
+      const onGesture = () => {
+        startAudio()
+        unlockEvents.forEach((ev) => window.removeEventListener(ev, onGesture))
+      }
+      unlockEvents.forEach((ev) => window.addEventListener(ev, onGesture, { passive: true }))
+      cleanups.push(() => unlockEvents.forEach((ev) => window.removeEventListener(ev, onGesture)))
+    }
+
+    // The heartbeat as a CSS variable: drives the pre-canvas / no-canvas pulse only.
+    // Once the canvas is live (glReady), stop writing --dim-beat on root so we don't restyle 50+ elements every frame.
     let pulseRaf = 0
     const pulse = () => {
       pulseRaf = 0
-      if (disposed) return
+      if (disposed || glReady) return
       root.style.setProperty('--dim-beat', beatAt(clock()).toFixed(3))
       if (visible && !document.hidden && aw.v < 0.999 && !reduced) pulseRaf = requestAnimationFrame(pulse)
     }
-    const kickPulse = () => { if (!pulseRaf) pulseRaf = requestAnimationFrame(pulse) }
+    const kickPulse = () => { if (!pulseRaf && !glReady) pulseRaf = requestAnimationFrame(pulse) }
     kickPulse()
     cleanups.push(() => cancelAnimationFrame(pulseRaf))
 
@@ -147,6 +166,12 @@ export function DimensionIntro() {
     let frames = 0
     let sampleStart = 0
     let lastDprChange = -1e9, fastWindows = 0, startDpr = 1
+    const qs = new URLSearchParams(window.location.search)
+    const forceOff = qs.has('dimfallback')
+    const forceDpr = qs.has('dimdpr') ? Number(qs.get('dimdpr')) || undefined : undefined
+    // Live 60fps WebGL + Blender GLB architecture is the default; pre-rendered frames kept behind ?dimengine=frames.
+    const engine = qs.get('dimengine') === 'frames' || process.env.NEXT_PUBLIC_DIM_ENGINE === 'frames' ? 'frames' : 'three'
+    const dimset = qs.get('dimset')
     const loop = (now: number) => {
       raf = 0
       if (disposed || !scene) return
@@ -160,10 +185,7 @@ export function DimensionIntro() {
       for (const e of scene.drainEvents()) cue(e.id, e.dir, { pan: e.pan, i: e.i })
       live.current.j = cam.j
       audio.current?.update({ aw: aw.v, p: progress, j: cam.j })
-      // Adaptive resolution, both ways, with hysteresis and cooldowns (WEB-07): a window of 90 frames after 40 settling
-      // frames; slower than ~45 fps → render fewer pixels (at most every 2.5 s); three windows in a row faster than
-      // ~70 fps of headroom (< 14 ms) → give some back (at most every 6 s, smaller steps up than down). It never flips
-      // back and forth: the gap between 14 and 22 ms is a dead band.
+      // Adaptive resolution, both ways, with hysteresis and cooldowns (WEB-07)
       frames++
       if (frames === 40) sampleStart = now
       if (frames === 130) {
@@ -174,7 +196,9 @@ export function DimensionIntro() {
         else fastWindows = 0
         frames = 0
       }
-      kick()
+      // In 2D frames mode, stop spinning rAF once the Awakening veil has finished fading out —
+      // GSAP's scrubbed timeline calls kick() on every scroll/scrub tick (0% CPU/GPU while resting).
+      if (engine === 'three' || aw.v < 0.999) kick()
     }
     const running = () => visible && !document.hidden && (progress < 0.9995 || cam.j < 0.9995)
     const kick = () => {
@@ -196,18 +220,19 @@ export function DimensionIntro() {
     document.addEventListener('visibilitychange', onVis)
     cleanups.push(() => { io.disconnect(); ro.disconnect(); document.removeEventListener('visibilitychange', onVis) })
 
-    // ── The world (three.js is its own chunk) ───────────────────────────────────────────────────
-    // QA switches: ?dimfallback (CSS world), ?dimclouds=0 / ?dimfrag=0 (WEB-02-equivalent scene), ?dimdpr=N (fixed DPR),
-    // ?dimcheck (logo silhouette IoU on window.__fsLogoCheck).
-    const qs = new URLSearchParams(window.location.search)
-    const forceOff = qs.has('dimfallback')
-    const forceDpr = qs.has('dimdpr') ? Number(qs.get('dimdpr')) || undefined : undefined
-    if (!webglOk() || forceOff) { setGl('off'); glOff = true }
+    // ── The world (its own chunk) ──────────────────────────────────────────────────────────────
+    // WEB-09: by default the journey is the Blender-rendered frames (frame-player.ts, 2D canvas, public/intro/);
+    // the procedural three.js world is kept behind a flag: ?dimengine=three (or NEXT_PUBLIC_DIM_ENGINE=three).
+    if (forceOff || (engine === 'three' && !webglOk())) { setGl('off'); glOff = true }
     else {
-      import('./dimension-scene')
-        .then(({ createDimensionScene }) => (disposed ? null : createDimensionScene(canvas, {
-          tier: pickTier(), clouds: qs.get('dimclouds') !== '0', fragments: qs.get('dimfrag') !== '0', forceDpr, check: qs.has('dimcheck'),
-        })))
+      const make = (): Promise<DimensionScene | null> => engine === 'three'
+        ? import('./dimension-scene').then(({ createDimensionScene }) => (disposed ? null : createDimensionScene(canvas, {
+            tier: pickTier(), clouds: qs.get('dimclouds') !== '0', fragments: qs.get('dimfrag') !== '0', forceDpr, check: qs.has('dimcheck'),
+          })))
+        : import('./frame-player').then(({ createFramePlayer }) => (disposed ? null : createFramePlayer(canvas, {
+            tier: pickTier(), forceDpr, reduced, set: dimset === 'desktop' || dimset === 'mobile' ? dimset : undefined,
+          })))
+      make()
         .then((s) => {
           if (!s) return
           if (disposed) { s.dispose(); return }
@@ -257,7 +282,6 @@ export function DimensionIntro() {
     let revert: (() => void) | null = null
     let quietUntil = 0
     let userInput = false
-    let playTl: { kill: () => void } | null = null
     let arrived = false
     let lastP = 0
     let wasOn = true
@@ -292,7 +316,7 @@ export function DimensionIntro() {
       const far = Math.max(Math.hypot(cx, cy), Math.hypot(W - cx, cy), Math.hypot(cx, H - cy), Math.hypot(W - cx, H - cy))
       heroOrigin = { x: cx, y: cy }
       kidOffsets = heroKids.map((k) => ({ left: k.offsetLeft, top: k.offsetTop })) // cached: no layout reads per frame
-      heroZ = Math.min(10, Math.max(3.5, far / (0.5 * r)))
+      heroZ = Math.min(4.5, Math.max(2.6, far / (0.5 * r)))
       return { cx, cy, far, heroH, W }
     }
     const clearHero = () => {
@@ -360,6 +384,9 @@ export function DimensionIntro() {
     Promise.all([import('gsap'), import('gsap/ScrollTrigger')]).then(([{ gsap }, { ScrollTrigger }]) => {
       if (disposed) return
       gsap.registerPlugin(ScrollTrigger)
+      const vigEl = root.querySelector<HTMLElement>('.dim-vignette')
+      const barEl = root.querySelector<HTMLElement>('.dim-progress span')
+      let lastActive = 0
       const ctx = gsap.context(() => {
         const tl = gsap.timeline({
           defaults: { ease: 'none' },
@@ -367,16 +394,16 @@ export function DimensionIntro() {
             trigger: root,
             start: 'top top',
             end: () => `+=${root.offsetHeight - window.innerHeight}`,
-            scrub: 1,
+            scrub: 0.65,
             invalidateOnRefresh: true,
             snap: new URLSearchParams(window.location.search).has('nosnap')
               ? undefined
               : {
                   // Directional: rest on a composition you are already at, otherwise settle on the
-                  // next one in the direction you scrolled. Quiet while Play or Enter is gliding.
+                  // next one in the direction you scrolled.
                   snapTo: (value: number, self?: ScrollTrigger) => {
                     // never snap before the visitor's own input (a deep link or restored scroll must stay put)
-                    if (!userInput || playTl || performance.now() < quietUntil) return self?.progress ?? value
+                    if (!userInput || performance.now() < quietUntil) return self?.progress ?? value
                     const near = POINTS.find((p) => Math.abs(p - value) < 0.006)
                     if (near !== undefined) return near
                     return (self?.direction ?? 1) > 0
@@ -391,22 +418,18 @@ export function DimensionIntro() {
             onUpdate: (self) => {
               progress = self.progress
               const t = progress * LEN
-              setActive(t < 1.2 ? 0 : t < AWAKE + 1.6 ? 1 : t < AWAKE + 4.6 ? 2 : t < AWAKE + 8 ? 3 : 4)
+              const nextActive = t < 1.2 ? 0 : t < AWAKE + 1.6 ? 1 : t < AWAKE + 4.6 ? 2 : t < AWAKE + 8 ? 3 : 4
+              if (nextActive !== lastActive) { lastActive = nextActive; setActive(nextActive) }
               live.current.progress = progress
               progressRef.v = progress
               live.current.aw = aw.v
               audio.current?.update({ aw: aw.v, p: progress, j: cam.j })
               kickPulse()
-              // WEB-07: write to the document only when a value really changes (each write on <html> invalidated the
-              // whole page's styles on every scroll tick)
               const dp = progress.toFixed(3)
-              // (WEB-07: written on its two consumers, not as an inherited property on the intro's root, which restyled all
-              // ~50 of its elements on every change)
               if (dp !== lastDimP) {
                 lastDimP = dp
-                const vig = root.querySelector<HTMLElement>('.dim-vignette'), bar = root.querySelector<HTMLElement>('.dim-progress span')
-                if (vig) vig.style.opacity = String(Math.max(0, 1 - progress * 1.1))
-                if (bar) bar.style.transform = `scaleX(${dp})`
+                if (vigEl) vigEl.style.opacity = String(Math.max(0, 1 - progress * 1.1))
+                if (barEl) barEl.style.transform = `scaleX(${dp})`
               }
               const moved = progress > 0.02
               if (moved !== root.hasAttribute('data-moved')) root.toggleAttribute('data-moved', moved)
@@ -461,7 +484,8 @@ export function DimensionIntro() {
         tl.to('.dim-stage', { autoAlpha: 0, duration: 0.32 }, o + 8.79)
         tl.to({}, { duration: 0 }, LEN)
         // stages E-F follow the scrubbed timeline (every scrub tick, in both directions)
-        tl.eventCallback('onUpdate', () => applyHero(cam.j))
+        // also wake the 2D frame player whenever GSAP's scrub advances cam.j or aw.v
+        tl.eventCallback('onUpdate', () => { applyHero(cam.j); kick() })
         measureHero()
         // Promote the hero frames' layer now, at normal scale (a cheap raster in the dark), so the later zoom only
         // re-composites it instead of re-rasterising a huge enlarged layer on the first transition frame.
@@ -484,40 +508,14 @@ export function DimensionIntro() {
         if (!hero.hasAttribute('tabindex')) hero.setAttribute('tabindex', '-1')
         hero.focus({ preventScroll: true })
       }
-      api.current.stop = () => {
-        playTl?.kill()
-        playTl = null
-        setPlaying(false)
-        quietUntil = performance.now() + 400
-      }
       api.current.enter = () => {
-        api.current.stop()
         quietUntil = performance.now() + 1700
         glide(yAt(1), 1.3, focusSite)
       }
-      api.current.play = () => {
-        if (playTl) return api.current.stop()
-        const tl = gsap.timeline({ onComplete: () => { playTl = null; setPlaying(false); focusSite() } })
-        let from = window.scrollY
-        for (const p of POINTS) {
-          const y = yAt(p)
-          if (y <= from + 4) continue
-          const proxy = { y: from }
-          tl.to(proxy, { y, duration: p === 1 ? 2.6 : 2.4, ease: 'power2.inOut', onUpdate: () => scrollTo(proxy.y) })
-          if (p < 1) tl.to({}, { duration: 1.6 })
-          from = y
-        }
-        playTl = tl
-        setPlaying(true)
-      }
       ScrollTrigger.refresh()
-      // "Replay intro" (IntroGate): play the whole introduction through by itself, from the top
-      // (0660: no automatic Play any more: the replay lands on the pitch-black opening and the visitor scrolls or presses
-      // Play; the visitor's sound choice from this session comes back on)
       if (html.dataset.intro === 'replay') {
         delete html.dataset.intro
         window.scrollTo(0, 0)
-        try { if (sessionStorage.getItem('fs-intro-sound') === '1') toggleRef.current?.() } catch { /* private mode */ }
       }
       // A link to a website section (e.g. /#about) lands on that section, even if the page scrolled before the
       // intro's layout and timeline were ready.
@@ -527,24 +525,13 @@ export function DimensionIntro() {
       if (target && !root.contains(target) && !userInput) requestAnimationFrame(() => target.scrollIntoView({ behavior: 'instant' as ScrollBehavior }))
     })
 
-    // Any manual input stops Play.
     const markInput = () => { userInput = true }
     ;(['wheel', 'touchstart', 'keydown', 'pointerdown'] as const).forEach((n) => window.addEventListener(n, markInput, { passive: true, once: true }))
     cleanups.push(() => (['wheel', 'touchstart', 'keydown', 'pointerdown'] as const).forEach((n) => window.removeEventListener(n, markInput)))
-    const stopOnInput = (e: Event) => {
-      if (!playTl) return
-      if (e.type === 'keydown' && !['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', ' ', 'Home', 'End'].includes((e as KeyboardEvent).key)) return
-      if (e.type === 'pointerdown' && (e.target as Element | null)?.closest?.('.dim-play')) return
-      api.current.stop()
-    }
-    const inputs = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const
-    inputs.forEach((n) => window.addEventListener(n, stopOnInput, { passive: true }))
-    cleanups.push(() => inputs.forEach((n) => window.removeEventListener(n, stopOnInput)))
 
     return () => {
       disposed = true
       cancelAnimationFrame(raf)
-      playTl?.kill()
       cleanups.forEach((c) => c())
       revert?.()
       scene?.dispose()
@@ -554,20 +541,6 @@ export function DimensionIntro() {
       html.style.scrollBehavior = ''
     }
   }, [])
-
-  // Optional sound: the AudioContext is created inside this click (browsers block autoplay); the picture
-  // never waits for it.
-  const toggleSound = () => {
-    const next = !sound
-    try { sessionStorage.setItem('fs-intro-sound', next ? '1' : '0') } catch { /* private mode */ }
-    if (next && !audio.current) {
-      try { audio.current = createCinemaAudio(live.current.clock, { check: live.current.check }) } catch { return }
-    }
-    audio.current?.setEnabled(next)
-    audio.current?.update({ aw: live.current.aw, p: live.current.progress, j: live.current.j })
-    setSound(next)
-  }
-  toggleRef.current = toggleSound
 
   return (
     <section
@@ -597,10 +570,6 @@ export function DimensionIntro() {
           {loaded ? 'Ready. Scroll down to begin the introduction, or use Skip intro.' : 'Preparing the cinematic introduction.'}
         </p>
         <div className="dim-chrome">
-          <button type="button" className="dim-sound" aria-pressed={sound} onClick={toggleSound}>
-            <span className="dim-sound-icon" aria-hidden="true" data-on={sound} />
-            {sound ? 'Sound on' : 'Sound off'}
-          </button>
           <a href="#top" className="dim-skip">
             Skip intro <span aria-hidden="true">↓</span>
           </a>
@@ -633,10 +602,6 @@ export function DimensionIntro() {
         <p className="dim-cue" aria-hidden="true"><span /> Scroll to awaken</p>
 
         <div className="dim-rail">
-          <button type="button" className="dim-play" aria-pressed={playing} onClick={() => api.current.play()}>
-            <span className="dim-play-icon" aria-hidden="true" data-on={playing} />
-            {playing ? 'Pause cinematic' : 'Play cinematic'}
-          </button>
           <ol aria-label="Introduction chapters">
             {CHAPTERS.map((c, i) => (
               <li key={c.n} aria-current={active === i ? 'step' : undefined}>

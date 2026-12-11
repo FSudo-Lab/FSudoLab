@@ -450,8 +450,21 @@ html[data-sudo-egg] .blob-layer { z-index: 35; }
   box-shadow: inset 0 -6px 0 -3px color-mix(in srgb, var(--acc) 45%, transparent); animation: prod-box .55s cubic-bezier(.2, 1.2, .3, 1) both; animation-delay: calc(.25s + var(--k) * 70ms); }
 .prod-inv-boxes i:nth-child(-n+3) { grid-row: 2; }
 @keyframes prod-box { from { opacity: 0; transform: translateY(-14px); } }
+/* AccSaas decorative ledger & balance bars */
+.prod-acc-bars { display: flex; align-items: flex-end; gap: .4rem; height: 74px; padding: .5rem; border-radius: 12px; background: rgba(244, 239, 250, .05); }
+.prod-acc-bars span { flex: 1; height: 100%; display: flex; align-items: flex-end; border-radius: 5px; background: rgba(244, 239, 250, .06); overflow: hidden; }
+.prod-acc-bars i { display: block; width: 100%; height: calc(var(--v) * 100%); border-radius: 5px; background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 90%, white), var(--acc)); transform-origin: 50% 100%; animation: prod-level .65s cubic-bezier(.2, .9, .3, 1) both; animation-delay: calc(var(--k) * 65ms); }
+.prod-acc-rows { display: grid; gap: .4rem; }
+.prod-acc-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .45rem .65rem; border-radius: 9px; background: rgba(244, 239, 250, .05); animation: prod-card .5s cubic-bezier(.2, .9, .3, 1) both; animation-delay: calc(.15s + var(--k) * 70ms); }
+.prod-acc-row b { height: 7px; width: 54%; border-radius: 5px; background: rgba(244, 239, 250, .2); }
+.prod-acc-row i { height: 7px; width: 22%; border-radius: 5px; background: color-mix(in srgb, var(--acc) 80%, white); }
+/* GenArchives decorative archive vault cards */
+.prod-arch-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem; }
+.prod-arch-card { display: grid; gap: .45rem; padding: .65rem; border-radius: 11px; background: rgba(244, 239, 250, .05); border-top: 2px solid color-mix(in srgb, var(--acc) 75%, transparent); animation: prod-card .55s cubic-bezier(.2, .9, .3, 1) both; animation-delay: calc(var(--k) * 75ms); }
+.prod-arch-card span { height: 7px; width: 65%; border-radius: 4px; background: rgba(244, 239, 250, .26); }
+.prod-arch-card i { height: 18px; border-radius: 6px; background: color-mix(in srgb, var(--acc) 18%, rgba(244, 239, 250, .06)); }
 @media (prefers-reduced-motion: reduce) {
-  .prod-stage, .prod-col i, .prod-inv i { animation: none; } .prod-clock-m { animation: none; }
+  .prod-stage, .prod-col i, .prod-inv i, .prod-acc-bars i, .prod-acc-row, .prod-arch-card { animation: none; } .prod-clock-m { animation: none; }
   .prod-tab { opacity: 1; transform: none; transition: background .2s, border-color .2s, color .2s; }
 }
 
@@ -464,19 +477,20 @@ html[data-sudo-egg] .blob-layer { z-index: 35; }
 @media (min-width: 1024px) and (min-height: 680px) and (prefers-reduced-motion: no-preference) {
     /* WEB-07: top-aligned (centred, the whole column re-centred, heading included, whenever the product copy changed
      length: a visible jitter and a layout shift on every product change) */
-  .products { height: calc(var(--prod-h, 100svh) + var(--prod-n, 3) * 48svh); padding-block: 0; } /* WEB-08: ~48svh of scroll per product */
-  .products > .prod-sticky { position: sticky; top: var(--prod-stick, 0px); min-height: 100svh; padding-block: clamp(6rem, 12vh, 7.5rem) clamp(1.25rem, 3vh, 2.5rem); display: flex; align-items: flex-start; }
+  .products { height: calc(var(--prod-h, 100svh) + var(--prod-n, 6) * 38svh); padding-block: 0; } /* ~38svh of scroll per product */
+  .products > .prod-sticky { position: sticky; top: var(--prod-stick, 0px); min-height: 100svh; padding-block: clamp(5.5rem, 11vh, 7.2rem) clamp(1.25rem, 3vh, 2.5rem); display: flex; align-items: flex-start; }
   .products > .prod-sticky > .fs-wrap { width: 100%; }
-  .products .prod-list { margin-top: 1.75rem; }
-  /* WEB-08: four products: a slightly denser selector, so the whole stage still fits a 900 px tall window */
-  .products .fs-lead { margin-top: 1rem; }
-  .products .prod-list { gap: .4rem; }
-  .products .prod-tab { min-height: 54px; padding-block: .55rem; }
-  .products .prod-tab-name { font-size: 1.3rem; }
+  /* 6 products: 2-column compact bento grid on desktop so all 6 tabs + heading + progress fit comfortably even on 720p laptops */
+  .products .fs-lead { margin-top: .85rem; }
+  .products .prod-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .48rem; margin-top: 1.5rem; }
+  .products .prod-tab { min-height: 58px; padding: .6rem .75rem .6rem .95rem; gap: .65rem; border-radius: 15px; }
+  .products .prod-tab-text { min-width: 0; }
+  .products .prod-tab-name { font-size: clamp(1.02rem, 1.2vw, 1.22rem); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .products .prod-tab-kind { font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .products .prod-stage-ui { min-height: clamp(190px, 24vh, 250px); padding: 1.25rem; }
   .products .prod-stage-copy { padding: 1.5rem 2.25rem 1.75rem; }
   .products .prod-stage-copy .prod-tagline { margin-top: 1rem; }
-  .products .prod-progress { display: block; position: relative; height: 2px; margin-top: 1.25rem; border-radius: 2px; background: rgba(244, 239, 250, .12); overflow: hidden; }
+  .products .prod-progress { display: block; position: relative; height: 2px; margin-top: 1.15rem; border-radius: 2px; background: rgba(244, 239, 250, .12); overflow: hidden; }
   .products .prod-progress > span { position: absolute; inset: 0; background: var(--acc); transform-origin: 0 50%; transform: scaleX(0); }
 }
 /* the stage changes as one composed move: the preview rises out of depth, then the copy follows line by line */
@@ -494,7 +508,7 @@ html[data-sudo-egg] .blob-layer { z-index: 35; }
 /* WEB-07: infinite loops pause when they are not visible (each one cost a style recalculation every frame, page-wide
    while scrolling, Confirmed by an invalidation trace) */
 .sudo-call:not(.is-on) .sudo-call-dot { animation: none; }
-.products:not([data-live]) .prod-clock-m, .products:not([data-live]) .prod-col i, .products:not([data-live]) .prod-inv i { animation-play-state: paused; }
+.products:not([data-live]) .prod-clock-m, .products:not([data-live]) .prod-col i, .products:not([data-live]) .prod-inv i, .products:not([data-live]) .prod-acc-bars i, .products:not([data-live]) .prod-acc-row, .products:not([data-live]) .prod-arch-card { animation-play-state: paused; }
 #top[data-offscreen] .scroll-cue-line::after { animation-play-state: paused; }
 .dim[data-moved] .dim-cue span { animation: none; }
 
@@ -503,32 +517,45 @@ html[data-sudo-egg] .blob-layer { z-index: 35; }
    products-section.tsx measures it (--prod-h) and, if it is taller than the screen, sticks it by its bottom
    (--prod-stick), so nothing is ever clipped. The section adds about 40svh of scroll per product (WEB-08: from the product count). ───────── */
 @media (prefers-reduced-motion: no-preference) and (max-width: 1023px), (prefers-reduced-motion: no-preference) and (max-height: 679px) {
-  .products { height: calc(var(--prod-h, 100svh) + var(--prod-n, 3) * 40svh); padding-block: 0; } /* WEB-08: ~40svh per product */
-  .products > .prod-sticky { position: sticky; top: var(--prod-stick, 0px); padding: calc(env(safe-area-inset-top) + 5.4rem) 0 .9rem; }
-  .products .prod-sticky > .fs-wrap { gap: .9rem; }
-  .products #products-title { margin-top: .3rem; max-width: none; font-size: clamp(1.7rem, 7.4vw, 2.5rem); line-height: 1.02; }
+  .products { height: calc(var(--prod-h, 100svh) + var(--prod-n, 6) * 32svh); padding-block: 0; } /* ~32svh per product */
+  .products > .prod-sticky { position: sticky; top: var(--prod-stick, 0px); padding: calc(env(safe-area-inset-top) + 6.7rem) 0 .85rem; }
+  .products .prod-sticky > .fs-wrap { gap: .8rem; }
+  .products #products-title { margin-top: .3rem; max-width: none; font-size: clamp(1.65rem, 7.2vw, 2.4rem); line-height: 1.02; }
   .products .prod-eyebrow { font-size: .72rem; }
   .products .fs-lead { margin-top: .45rem; font-size: .92rem; line-height: 1.45; max-width: 34rem; }
-  .products .prod-list { display: grid; grid-template-columns: repeat(var(--prod-n, 3), minmax(0, 1fr)); gap: .4rem; margin-top: .95rem; }
-  .products .prod-tab { min-height: 48px; padding: .5rem .4rem .6rem; gap: .15rem; flex-direction: column; align-items: flex-start; justify-content: center; border-radius: 14px; }
+  /* 6 products: clean 3x2 grid on phones/tablets (never crams 6 columns into 1 row) */
+  .products .prod-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .38rem; margin-top: .8rem; }
+  .products .prod-tab { min-height: 44px; padding: .42rem .5rem .48rem; gap: .12rem; flex-direction: column; align-items: flex-start; justify-content: center; border-radius: 13px; min-width: 0; }
+  .products .prod-tab-text { width: 100%; min-width: 0; }
   .products .prod-tab-kind { display: none; }
-  .products .prod-tab-n { font-size: .66rem; }
-  .products .prod-tab-name { font-size: clamp(.74rem, 3.45vw, 1.1rem); letter-spacing: -.01em; }
+  .products .prod-tab-n { font-size: .64rem; }
+  .products .prod-tab-name { font-size: clamp(.76rem, 3.2vw, 1.02rem); letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .products .prod-tab::before { left: 12%; right: 12%; top: auto; bottom: 0; width: auto; height: 2px; transform: scaleX(0); }
   .products .prod-tab[aria-selected='true']::before { transform: scaleX(1); }
-  .products .prod-progress { display: block; position: relative; height: 2px; margin-top: .6rem; border-radius: 2px; background: rgba(244, 239, 250, .12); overflow: hidden; }
+  .products .prod-progress { display: block; position: relative; height: 2px; margin-top: .55rem; border-radius: 2px; background: rgba(244, 239, 250, .12); overflow: hidden; }
   .products .prod-progress > span { position: absolute; inset: 0; background: var(--acc); transform-origin: 0 50%; transform: scaleX(0); }
-  .products .prod-stage { border-radius: 22px; }
-  .products .prod-stage-ui { min-height: 0; padding: .7rem; }
-  /* the decorative interface preview at about three quarters of its size (zoom also shrinks its layout box) */
-  .products .prod-ui { width: min(100%, 380px); zoom: .52; }
-  .products .prod-stage-copy { padding: .85rem 1.1rem 1rem; }
-  .products .prod-tagline { margin-top: .6rem; font-size: clamp(1.1rem, 4.9vw, 1.5rem); }
-  .products .prod-body { margin-top: .45rem; font-size: .95rem; line-height: 1.5; }
-  .products .prod-points { margin-top: .65rem; display: flex; flex-wrap: wrap; gap: .35rem .9rem; font-size: .88rem; }
+  .products .prod-stage { border-radius: 20px; }
+  .products .prod-stage-ui { min-height: 0; padding: .65rem; }
+  /* the decorative interface preview at compact scale (zoom also shrinks its layout box) */
+  .products .prod-ui { width: min(100%, 380px); zoom: .54; }
+  .products .prod-stage-copy { padding: .85rem 1.05rem 1rem; }
+  .products .prod-tagline { margin-top: .55rem; font-size: clamp(1.08rem, 4.7vw, 1.45rem); }
+  .products .prod-body { margin-top: .4rem; font-size: .92rem; line-height: 1.48; }
+  .products .prod-points { margin-top: .6rem; display: flex; flex-wrap: wrap; gap: .32rem .85rem; font-size: .85rem; }
   .products .prod-points li { gap: .45rem; }
-  .products .prod-glyph-ico, .products .prod-glyph-img { width: 38px; height: 38px; }
-  .products .prod-soon { margin-top: .65rem; }
+  .products .prod-glyph-ico, .products .prod-glyph-img { width: 36px; height: 36px; }
+  .products .prod-soon { margin-top: .6rem; }
+}
+/* Ultra-narrow phones (< 360px, e.g. 320px): 2x3 grid so every product title stays crisp with zero truncation */
+@media (max-width: 359px) {
+  .products .prod-list { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+/* Reduced motion on phones/tablets: keep the same clean 3x2 / 2x3 grid (no 6-tall stack) */
+@media (prefers-reduced-motion: reduce) and (max-width: 1023px) {
+  .products .prod-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; }
+  .products .prod-tab { min-height: 48px; padding: .5rem .6rem; flex-direction: column; align-items: flex-start; gap: .15rem; }
+  .products .prod-tab-kind { display: none; }
+  .products .prod-tab-name { font-size: .88rem; }
 }
 /* tablets in landscape share the phone composition but with the two columns side by side */
 @media (prefers-reduced-motion: no-preference) and (min-width: 768px) and (max-width: 1023px) {
@@ -555,6 +582,6 @@ html[data-sudo-egg] .blob-layer { z-index: 35; }
 /* WEB-07.2: Sudo's Products spot on phones and tablets: the empty space right of the heading (the heading is kept
    clear of it), so Sudo rests outside the product card and stays put while the products change */
 @media (max-width: 1023px) {
-  .products .prod-sudo-spot { top: .25rem; width: clamp(80px, 24vw, 120px); height: clamp(80px, 24vw, 120px); }
-  .products #products-title { max-width: calc(100% - clamp(84px, 25vw, 126px)); }
+  .products .prod-sudo-spot { top: 0; width: clamp(72px, 21vw, 106px); height: clamp(72px, 21vw, 106px); }
+  .products #products-title { max-width: calc(100% - clamp(80px, 23vw, 114px)); }
 }

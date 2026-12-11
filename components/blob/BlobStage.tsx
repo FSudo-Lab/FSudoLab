@@ -37,6 +37,31 @@ export function BlobStage() {
   const bgRef = useRef<HTMLDivElement>(null)
   const [mode, setMode] = useState<Mode>({ kind: 'pending' })
   const [reduced, setReduced] = useState(false)
+  // Defer mounting the site's Three.js BlobScene until the cinematic intro finishes so it never competes
+  // with the intro's frames (no second WebGL context, Three.js parse, or shader compile while in the intro).
+  const [siteReady, setSiteReady] = useState(false)
+
+  useEffect(() => {
+    const html = document.documentElement
+    const readyNow = () => html.dataset.intro === 'done' || html.dataset.dimension === 'off' || !document.getElementById('dimension')
+    if (readyNow()) { setSiteReady(true); return }
+    let timer = 0
+    const arm = () => {
+      // Stagger BlobScene WebGL mount slightly after intro handover so it never collides with
+      // the hero pull-back zoom or IntroGate collapse in the same frame.
+      if (timer) return
+      timer = window.setTimeout(() => {
+        const ric = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback
+        if (ric) ric(() => setSiteReady(true), { timeout: 600 })
+        else setSiteReady(true)
+      }, 850)
+    }
+    const mo = new MutationObserver(() => {
+      if (readyNow()) { mo.disconnect(); arm() }
+    })
+    mo.observe(html, { attributes: true, attributeFilter: ['data-dimension', 'data-intro'] })
+    return () => { mo.disconnect(); window.clearTimeout(timer) }
+  }, [])
 
   useEffect(() => {
     const rm = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -160,6 +185,8 @@ export function BlobStage() {
     let lastRead = ''
     const update = () => {
       frame = 0
+      // Skip per-scroll getBoundingClientRect() scans while the intro covers the viewport (navbar is hidden).
+      if (document.documentElement.dataset.dimension === 'on') return
       const y = navSpace() - 40
       const theme = cardAt(y) ?? sectionAt(y)?.dataset.theme ?? 'light'
       // WEB-07: only on change (an attribute or custom property written on <html> every scroll frame restyled the whole
@@ -213,7 +240,7 @@ export function BlobStage() {
     <>
       <div ref={bgRef} aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-0 bg-[#fbfafc]" />
       <div aria-hidden="true" className="blob-layer pointer-events-none fixed inset-0 z-[1]">
-        {mode.kind === 'webgl' && <BlobScene initialTier={mode.tier} lockTier={mode.locked} reduced={reduced} />}
+        {mode.kind === 'webgl' && siteReady && <BlobScene initialTier={mode.tier} lockTier={mode.locked} reduced={reduced} />}
         {mode.kind === 'css' && <CssBlob />}
       </div>
     </>

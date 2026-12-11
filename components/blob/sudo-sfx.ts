@@ -15,11 +15,13 @@ export type Sfx = 'pop' | 'chirp' | 'laugh' | 'surprise' | 'glitch' | 'whoosh' |
   | 'juggle' | 'split' | 'hit' | 'celebrate' | 'fuse' | 'shades' | 'dizzy' | 'flip' | 'idea'
 
 const KEY = 'fs-intro-sound'
-export const soundOn = () => { try { return sessionStorage.getItem(KEY) === '1' } catch { return false } }
+// Gio: Sudo's sounds are ON unless the visitor turned sound off (intro Sound off, the footer toggle, or M on Sudo)
+export const soundOn = () => { try { return sessionStorage.getItem(KEY) !== '0' } catch { return true } }
 export const setSound = (on: boolean) => {
   try { sessionStorage.setItem(KEY, on ? '1' : '0') } catch { /* private mode */ }
   window.dispatchEvent(new CustomEvent('fs:sound-pref', { detail: on }))
   if (!on) void ctx?.suspend().catch(() => undefined)
+  else { ensure(); playSfx('chirp') } // a small hello confirms it (this runs inside the click, so audio may start)
 }
 
 let ctx: AudioContext | null = null
@@ -28,7 +30,7 @@ let wet: GainNode | null = null
 let noise: AudioBuffer | null = null
 let voices = 0
 const last: Partial<Record<Sfx, number>> = {}
-const GAP: Partial<Record<Sfx, number>> = { pop: 140, hit: 60, juggle: 120, whoosh: 400, laugh: 700, glitch: 500 }
+const GAP: Partial<Record<Sfx, number>> = { dance: 2600, pop: 140, hit: 60, juggle: 120, whoosh: 400, laugh: 700, glitch: 500 }
 const recent: number[] = [] // start times of the last sounds: at most 3 in any 250 ms (rapid taps never stack)
 
 const blocked = () => {
@@ -70,7 +72,7 @@ const rnd = (a: number, b: number) => a + Math.random() * (b - a)
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)]!
 // the bus each sound plays into: panned to where Sudo is on screen, a dry path and a little reverb
 function bus(at: number, dur: number): GainNode | null {
-  if (!ctx || !master || !wet || voices > 10) return null
+  if (!ctx || !master || !wet || voices > 28) return null
   const g = ctx.createGain(); g.gain.value = 1
   const pan = ctx.createStereoPanner()
   const x = mascotBus.screen.visible && typeof window !== 'undefined' ? (mascotBus.screen.x / window.innerWidth) * 2 - 1 : 0
@@ -132,6 +134,49 @@ function squish(f0: number, f1: number, dur: number, gain: number, at = 0, q = 5
   s.start(t); s.stop(t + dur + 0.05)
 }
 
+/** The dance break's party beat ("tugs tugs tugs", Gio): 150 BPM, a beat every 0.4 s, matching Sudo's dance bounce
+ *  (mascot.ts: 2.5 bounces per second), over the dance's 2.8 s. Four-on-the-floor kick, off-beat hi-hats, claps on 2 and
+ *  4, a bouncy bassline, party synth stabs, then a little "yay". One shared bus, faded out at the end. */
+function partyBeat(p: number) {
+  const out = bus(0, 3.1); if (!out || !ctx || !noise) return
+  const c = ctx, t0 = c.currentTime + 0.02, beat = 0.4, n = 7
+  const fade = c.createGain(); fade.gain.setValueAtTime(1, t0); fade.gain.setValueAtTime(1, t0 + beat * (n - 1)); fade.gain.exponentialRampToValueAtTime(0.0001, t0 + beat * n + 0.25)
+  fade.connect(out)
+  const kick = (t: number) => { // "tugs": a punchy sine drop with a short click
+    const o = c.createOscillator(), g = c.createGain()
+    o.frequency.setValueAtTime(160, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.13)
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.26)
+    o.connect(g).connect(fade); o.start(t); o.stop(t + 0.3)
+    const ck = c.createOscillator(), cg = c.createGain(); ck.type = 'triangle'; ck.frequency.setValueAtTime(1800, t); ck.frequency.exponentialRampToValueAtTime(400, t + 0.015)
+    cg.gain.setValueAtTime(0.03, t); cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.02); ck.connect(cg).connect(fade); ck.start(t); ck.stop(t + 0.03)
+  }
+  const nz = (t: number, dur: number, type: BiquadFilterType, f: number, q: number, gain: number) => {
+    const src = c.createBufferSource(); src.buffer = noise; src.playbackRate.value = rnd(0.9, 1.1)
+    const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+    src.connect(fl).connect(g).connect(fade); src.start(t, Math.random() * 0.3); src.stop(t + dur + 0.02)
+  }
+  const hat = (t: number) => nz(t, 0.05, 'highpass', 7500, 0.7, 0.035)
+  const clap = (t: number) => { for (let k = 0; k < 3; k++) nz(t + k * 0.011, 0.09, 'bandpass', 1500, 1.2, 0.045) }
+  const tone = (t: number, f: number, dur: number, gain: number, type: OscillatorType, cutoff: number) => {
+    const o = c.createOscillator(), fl = c.createBiquadFilter(), g = c.createGain()
+    o.type = type; o.frequency.value = f; fl.type = 'lowpass'; fl.frequency.setValueAtTime(cutoff, t); fl.frequency.exponentialRampToValueAtTime(cutoff * 0.35, t + dur); fl.Q.value = 4
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+    o.connect(fl).connect(g).connect(fade); o.start(t); o.stop(t + dur + 0.02)
+  }
+  // a cheerful loop: A minor → F → C → G (party pop), the bass on the off-beats, stabs on beats 1 and 3
+  const roots = [110, 87.31, 130.81, 98], chords = [[440, 523.25, 659.25], [349.23, 440, 523.25], [392, 523.25, 659.25], [392, 493.88, 587.33]]
+  for (let i = 0; i < n; i++) {
+    const t = t0 + i * beat, bar = Math.floor(i / 2) % 4
+    kick(t)
+    hat(t + beat / 2)
+    if (i % 2 === 1) clap(t)
+    tone(t + beat / 2, roots[bar]! * p, 0.17, 0.05, 'sawtooth', 900) // off-beat bass: "tugs-ta tugs-ta"
+    if (i % 2 === 0) for (const f of chords[bar]!) tone(t, f * p, 0.16, 0.014, 'square', 3200)
+  }
+  voice(780 * p, 1250 * p, 0.2, 'a', 0.03, beat * n - 0.1, 10) // "yay!"
+}
+
 /** Plays one of Sudo's sounds now (if allowed). Random variants and pitch on every call. */
 export function playSfx(k: Sfx) {
   const c = ensure()
@@ -155,7 +200,7 @@ export function playSfx(k: Sfx) {
     case 'glitch': for (let i = 0; i < 7; i++) blip(rnd(300, 1800), rnd(300, 1800), 0.03, 0.016, 'square', i * 0.035); squish(4000, 1200, 0.2, 0.025, 0.02, 2, 'bandpass'); voice(600, 300, 0.12, 'u', 0.02, 0.22, 40); break
     case 'whoosh': squish(500, 2400, 0.4, 0.045, 0, 2.5, 'bandpass'); blip(110 * p, 160 * p, 0.38, 0.02, 'triangle'); voice(700 * p, 1150 * p, 0.12, 'i', 0.02, 0.05); break // jetpack + "wee"
     case 'land': blip(240 * p, 115 * p, 0.3, 0.05, 'sine', 0, 16); squish(1600, 300, 0.12, 0.04, 0, 7); voice(320 * p, 230 * p, 0.12, 'u', 0.025, 0.03); break // "boing… oof"
-    case 'dance': [523, 659, 784, 659, 880].forEach((f, i) => { bell(f * 2 * p, 0.22, 0.016, i * 0.12, 2, 0.8); if (i % 2 === 0) blip(120, 60, 0.08, 0.04, 'sine', i * 0.12) }); voice(800 * p, 1200 * p, 0.15, 'a', 0.025, 0.5); break
+    case 'dance': partyBeat(rnd(0.97, 1.03)); break // the dance break: a short party beat
     case 'sleep': voice(230, 190, 0.7, 'u', 0.018, 0, 3); squish(900, 400, 0.6, 0.012, 0.05, 1, 'bandpass'); voice(210, 175, 0.7, 'u', 0.015, 0.8, 3); break // "zzz…"
     case 'wake': voice(480 * p, 1050 * p, 0.2, 'a', 0.04, 0, 8); bell(1760 * p, 0.3, 0.012, 0.15); break
     case 'juggle': bell(pick([1568, 1760, 2093]) * p, 0.18, 0.016, 0, 2.5, 1); break

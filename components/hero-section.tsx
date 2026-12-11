@@ -29,46 +29,7 @@ export function HeroSection() {
     return () => window.removeEventListener('blob-live', sync)
   }, [])
 
-  // Scroll-driven hand-over: frames fully visible at the top, gone after ~28% of a screen.
-  useEffect(() => {
-    const img = imgRef.current
-    if (!img || !live) return
-    let raf = 0
-    const update = () => {
-      raf = 0
-      // Measured from the hero's own position (the brand intro sits above it).
-      const scrolled = -(img.parentElement?.getBoundingClientRect().top ?? 0)
-      // Desktop: the artwork melts into the moving blob over the first quarter screen of scroll.
-      // Phones/tablets put white text on the artwork, so there the same melt starts a little later
-      // (once the text has scrolled up out of the way).
-      const small = window.innerWidth < 1024
-      const k = small
-        ? Math.min(1, Math.max(0, (scrolled / window.innerHeight - 0.35) / 0.45))
-        : Math.min(1, Math.max(0, scrolled / (window.innerHeight * 0.24)))
-      const e = k * k * (3 - 2 * k)
-      // Blur while fading so the two blobs melt together instead of showing a sharp double image.
-      img.style.opacity = String(1 - e)
-      img.style.filter = e > 0 ? `blur(${e * 18}px)` : ''
-      // Tell the moving blob how visible it may be: hidden while the hero artwork shows (so it
-      // never peeks through as a second blob), fading in only as it takes over.
-      const handoff = e
-      ;(window as Window & { __fsHeroHandoff?: number }).__fsHeroHandoff = handoff
-    }
-    const schedule = () => {
-      if (!raf) raf = requestAnimationFrame(update)
-    }
-    update()
-    window.addEventListener('scroll', schedule, { passive: true })
-    window.addEventListener('resize', schedule)
-    return () => {
-      cancelAnimationFrame(raf)
-      window.removeEventListener('scroll', schedule)
-      window.removeEventListener('resize', schedule)
-      img.style.opacity = ''
-      img.style.filter = ''
-      delete (window as Window & { __fsHeroHandoff?: number }).__fsHeroHandoff
-    }
-  }, [live])
+  // Hero blob artwork stays crisp in #top (the slow dropping-blob hand-off transition is removed).
 
   useEffect(() => {
     let loadedFrames = 0
@@ -87,30 +48,36 @@ export function HeroSection() {
         // Decode ahead of time so swapping frames later never stalls a frame.
         image.decode?.().catch(() => {}).finally(() => countLoadedFrame(index))
       }
+      image.onerror = () => countLoadedFrame(index)
       return image
     })
 
-    // WEB-07: the 120 frames (~2.9 MB) wait while the cinematic intro is on screen (they competed with the intro's own
-    // loading, badly on slow networks); they start once the intro has handed over, or after 5 s of idle time
+    // Wait until the cinematic intro has handed over, then load the 120 hero frames in fast batches
+    // (10 at a time) so the hero blob animates quickly without freezing the handover frame.
     const html = document.documentElement
-    let started = false, idleT = 0
+    let started = false
+    let batchTimer = 0
     const start = () => {
       if (started || !isActive) return
       started = true
-      frames.forEach((image, index) => { image.src = frameUrl(index + 1) })
+      let cursor = 0
+      const pump = () => {
+        if (!isActive || cursor >= frameCount) return
+        const end = Math.min(frameCount, cursor + 10)
+        for (let i = cursor; i < end; i++) frames[i]!.src = frameUrl(i + 1)
+        cursor = end
+        if (cursor < frameCount) batchTimer = window.setTimeout(pump, 28)
+      }
+      batchTimer = window.setTimeout(pump, 180)
     }
     const mo = new MutationObserver(() => { if (html.dataset.dimension !== 'on') start() })
-    if (html.dataset.dimension === 'on' || (!html.dataset.dimension && document.getElementById('dimension'))) {
+    if (html.dataset.dimension === 'on') {
       mo.observe(html, { attributes: true, attributeFilter: ['data-dimension'] })
-      idleT = window.setTimeout(() => {
-        const ric = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback
-        if (ric) ric(start, { timeout: 3000 }); else start()
-      }, 5000)
     } else start()
 
     return () => {
       mo.disconnect()
-      window.clearTimeout(idleT)
+      window.clearTimeout(batchTimer)
       isActive = false
       frames.forEach((image) => {
         image.onload = null
@@ -168,7 +135,7 @@ export function HeroSection() {
                 {story.hero.primary} <ArrowUpRight aria-hidden className="h-4 w-4" />
               </a>
             </Magnet>
-            <a href="#process" className="fs-link text-white lg:text-[#0B0912]">{story.hero.secondary}</a>
+            <a href="http://portfolio.fsudolab.com/" target="_blank" rel="noopener noreferrer" className="fs-link text-white lg:text-[#0B0912]">{story.hero.secondary}</a>
           </div>
         </div>
       </div>

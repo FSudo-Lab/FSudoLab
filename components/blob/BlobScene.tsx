@@ -79,10 +79,17 @@ function readHandoff(H: number): { p: number; frame: DOMRect } | null {
   return { p: clamp01(-top / Math.max(1, hand.height - H)), frame: hand.frame }
 }
 
-// Page geometry, measured on resize (and every second), never per frame.
+// Page geometry, measured on resize / fs:jump (and every second), never per frame.
 type Geo = { aboutTop: number; aboutH: number; sections: { id: string; top: number; bottom: number }[]; t: number }
 const geo: Geo = { aboutTop: 0, aboutH: 1, sections: [], t: -1e9 }
+let geoBound = false
 function measure(now: number) {
+  if (!geoBound && typeof window !== 'undefined') {
+    geoBound = true
+    const invalidate = () => { geo.t = -1e9 }
+    window.addEventListener('fs:jump', invalidate)
+    window.addEventListener('resize', invalidate)
+  }
   if (now - geo.t < 1000) return
   geo.t = now
   const y = window.scrollY
@@ -132,41 +139,28 @@ function BlobBody({ rig, segments, tier }: { rig: Rig; segments: number; tier: T
       void loadMascot().then((m) => {
         if (!m) return
         if (disposed) { m.dispose(); return }
+        // Fast, lightweight digital dust burst (1200 mobile / 2400 desktop) that swirls straight into Sudo
         const coarse = window.matchMedia('(pointer: coarse)').matches
-        const count = coarse || tier === 'low' ? 2000 : tier === 'medium' ? 3500 : 6000
+        const count = coarse || tier === 'low' ? 1200 : 2400
         const d = createDust(count, m.targets, m.forms, uniforms)
         scene.add(m.group, d.points)
         rig.mascot = m; rig.dust = d
         made = { m, d }
         const hidden: { visible: boolean }[] = []
         scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true } })
-        // after compiling, the Director draws Sudo and the dust invisibly for a few frames (ANGLE finishes at first draw)
-        const done = () => { rig.warmPending = true; rig.warmOk = 0 } // warm once frames are smooth again
+        const done = () => { rig.warm = true; rig.warmPending = false; window.dispatchEvent(new Event('fs:blob-warm')) }
         void gl.compileAsync(scene, camera).then(done, done)
         hidden.forEach((o) => { o.visible = false })
-      }).catch(() => { /* the signature blob remains */ })
+      }).catch(() => { /* fallback */ })
     }
-    // wait until the intro has been over for a moment (its shaders never compete with the intro's frames)
-    // 0650: or earlier, while the visitor rests on the intro's opening screen (at the very top, no input for 2 s): the
-    // compile (a few hundred ms on first run) then happens during the still awakening instead of as a freeze right
-    // after arriving at the hero, and Sudo is ready the moment the visitor scrolls on
-    let offSince = -1, lastInput = performance.now()
-    const onScroll = () => { lastInput = performance.now() }
-    const INPUTS = ['scroll', 'wheel', 'touchstart', 'keydown', 'pointerdown'] as const
-    INPUTS.forEach((n) => window.addEventListener(n, onScroll, { passive: true }))
-    const unlisten = () => INPUTS.forEach((n) => window.removeEventListener(n, onScroll))
+    // Load Sudo + lightweight dust immediately once the intro is over
     const wait = () => {
       if (disposed) return
-      const now = performance.now()
-      const html = document.documentElement
-      const idleIntro = html.dataset.dimension === 'on' && window.scrollY < 4 && now - lastInput > 2000 && !!document.querySelector('#dimension[data-ready="true"]')
-      if (html.dataset.dimension === 'on') offSince = -1
-      else if (offSince < 0) offSince = now
-      if (idleIntro || (offSince >= 0 && now - offSince > 600)) { unlisten(); start() }
-      else t = window.setTimeout(wait, 250)
+      if (document.documentElement.dataset.dimension !== 'on') start()
+      else t = window.setTimeout(wait, 200)
     }
-    t = window.setTimeout(wait, 900)
-    return () => { disposed = true; window.clearTimeout(t); unlisten(); rig.warm = false; rig.warmPending = false; if (made) { made.m.dispose(); made.d.dispose(); rig.mascot = null; rig.dust = null } }
+    wait()
+    return () => { disposed = true; window.clearTimeout(t); rig.warm = false; rig.warmPending = false; if (made) { made.m.dispose(); made.d?.dispose(); rig.mascot = null; rig.dust = null } }
   }, [rig, gl, scene, camera, uniforms, tier])
   // Contact symbols in a Blender-baked glossy material (matcap), each with its own symbol
   const iconGeos = useMemo(() => buildIconGeometries(), [])
@@ -370,51 +364,26 @@ function Director({ tier, reduced, rig, onLowFps }: { tier: Tier; reduced: boole
     const suspended = html.classList.contains('fs-cinema-open') || html.dataset.dimension === 'on'
     mascotBus.suspended = suspended
 
-    // ── Digital Rebirth: scroll owns it only between the hero and About. Scroll sets the target; the playhead chases
-    // it (about a second forward at a normal scroll, reverse a little quicker) and stops where the visitor stops.
-    // Scrolled past the zone, it plays about twice as fast so Sudo is ready when the visitor arrives.
-    const inZone = y < geo.aboutTop + geo.aboutH * 0.45
-    // the scroll target itself (not the smoothed pose, which would add its own lag on top of the playhead's)
-    const rawP = rig.mascot && rig.warm ? (inZone ? clamp01(S.target.mc) : 1) : 0
-    // past About with its formation spot off screen (a deep link, a jump): the transformation is simply complete
-    const formRect = document.querySelector<HTMLElement>('[data-mascot-spot="about"]')?.getBoundingClientRect()
-    const formOff = !formRect || formRect.bottom < -40 || formRect.top > H + 40
-    if (!inZone && formOff && rawP === 1) { S.p = 1; S.pV = 0 }
-    else if (reduced) { S.p = rawP > 0.5 ? 1 : 0; S.pV = 0 }
-    else {
-      const gap = rawP - S.p
-      const boost = !inZone ? 2 : gap > 0.5 ? 1.35 : 1
-      // WEB-08: a direct rebirth, about 0.75 s forward at an ordinary scroll (was ~1.05 s), reverse a little quicker
-      const rate = gap > 0 ? 1.35 * boost : 1.6
-      const want = Math.sign(gap) * Math.min(rate, Math.abs(gap) * 7)
-      S.pV += (want - S.pV) * damp(12, dt)
-      const next = S.p + S.pV * dt
-      S.p = clamp01(gap > 0 ? Math.min(next, rawP) : Math.max(next, rawP))
+    // Fast Dust → Sudo formation (~0.42s, no slow dropping WebGL blob).
+    // HeroSection keeps its animated hero blob; scrolling down toward About bursts luminous dust directly into Sudo.
+    const aboutReady = geo.aboutTop > 0
+    const inHeroTop = aboutReady ? y < Math.max(60, geo.aboutTop - H * 0.72) : y < H * 0.28
+    const rawP = !!rig.mascot && rig.warm && !inHeroTop ? 1 : 0
+    if (reduced) {
+      S.p = rawP
+      S.pV = 0
+    } else {
+      const rate = rawP > S.p ? 2.45 : 3.2 // fast ~0.4s dust-to-Sudo formation (quicker in reverse)
+      const step = Math.sign(rawP - S.p) * Math.min(Math.abs(rawP - S.p), rate * dt)
+      S.p = clamp01(S.p + step)
     }
     const P = S.p
-    // Sudo's own reveal runs on its original 0.7 / 0.93 / 0.99 timeline (mascot.ts): map the rebirth's progress onto it
     const pm = (q: number, a0: number, a1: number, b0: number, b1: number) => b0 + (b1 - b0) * clamp01((q - a0) / (a1 - a0))
     const FM = P < REBIRTH.FORM0 ? pm(P, 0, REBIRTH.FORM0, 0, 0.7) : P < REBIRTH.FORM1 ? pm(P, REBIRTH.FORM0, REBIRTH.FORM1, 0.7, 0.93) : P < 0.9 ? pm(P, REBIRTH.FORM1, 0.9, 0.93, 0.99) : pm(P, 0.9, 1, 0.99, 1)
-    const blobO = c.o * handoff * handFade
-    // the hero blob itself carries Stage B: its surface dissolves behind a luminous front (shaders.ts), from the side
-    // that faces Sudo's formation point; phones show it once the hero artwork has handed over
-    const dis = reduced ? 0 : clamp01((P - REBIRTH.DIS0) / (REBIRTH.DIS1 - REBIRTH.DIS0))
-    const meshO = reduced ? blobO * (1 - band(0.2, 0.6, rawP)) : dis < 1 ? (W < 640 ? c.o * handFade * Math.max(handoff, band(0, 0.08, P)) : blobO) : 0
-    u.uDissolve.value = dis
-    u.uTime.value += reduced ? 0 : dt * c.v
-    u.uDistort.value = c.d * (1 - face * 0.85)
-    u.uFreq.value = c.f
-    u.uHue.value = c.h
-    u.uOpacity.value = meshO
-    if (hand) u.uShape.value.set(0, 0, 1)
-    else u.uShape.value.set(c.m1, c.m2, c.m3)
-    u.uBreak.value = hand ? 0 : band(0.25, 0.75, c.b)
-    u.uFace.value = face
-    u.uInk.value = ink
-    u.uIconMix.value = 0
-    rig.body.visible = meshO > 0.003
-    rig.root.visible = rig.body.visible
-    if (!reduced) u.uSpin.value += dt * TUNING.gemSpin
+    // Keep the dropping WebGL blob hidden (HeroSection's animated blob stays crisp in #top)
+    u.uOpacity.value = 0
+    rig.body.visible = false
+    rig.root.visible = false
 
     const coarse = W < 640
     const spotEl = (sel: string) => { const el = document.querySelector<HTMLElement>(sel); const rr = el?.getBoundingClientRect(); return rr && rr.width > 4 && rr.height > 4 ? rr : null }
@@ -499,10 +468,10 @@ function Director({ tier, reduced, rig, onLowFps }: { tier: Tier; reduced: boole
           // the stage nearest the reading line, with hysteresis (a new stage must be clearly nearer), one key per stage so
           // a change of stage is a journey, never a jump
           const rects = stages.map((el) => el.getBoundingClientRect())
-          const dist = (q: DOMRect) => (q.bottom > 0 && q.top < H ? Math.abs(q.top + q.height / 2 - H * 0.4) : Infinity)
+          const dist = (q: DOMRect) => (q.bottom > 0 && q.top < H ? Math.abs(q.top + q.height / 2 - H * 0.5) : Infinity)
           let bi = -1
           rects.forEach((q, i) => { if (dist(q) < (bi < 0 ? Infinity : dist(rects[bi]!))) bi = i })
-          if (bi >= 0 && S.stageIdx >= 0 && rects[S.stageIdx] && bi !== S.stageIdx && dist(rects[S.stageIdx]!) - dist(rects[bi]!) < H * 0.08) bi = S.stageIdx
+          if (bi >= 0 && S.stageIdx >= 0 && rects[S.stageIdx] && bi !== S.stageIdx && dist(rects[S.stageIdx]!) - dist(rects[bi]!) < H * 0.025) bi = S.stageIdx
           if (bi >= 0 && Number.isFinite(dist(rects[bi]!))) { const best = rects[bi]!; S.stageIdx = bi; spotX = best.left + best.width / 2; spotY = best.top + best.height / 2; spotS = Math.max(120, Math.min(240, best.height * 0.78)); spotKey = `stage:${bi}` }
         }
       }
@@ -587,7 +556,7 @@ function Director({ tier, reduced, rig, onLowFps }: { tier: Tier; reduced: boole
         S.ox = S.mx - tx; S.oy = S.my - ty; S.os = S.msize - ts; S.ovx = S.mvx; S.ovy = S.mvy; S.ovs = 0
         S.travel = 1
       } else {
-        const omega = reduced ? 60 : dockKey ? 7 : 8 // rad/s: settles in about 0.6-0.7 s, no overshoot
+        const omega = reduced ? 60 : dockKey ? (coarse ? 15 : 10.5) : (coarse ? 11 : 8.5) // snappy Process tracking on mobile & desktop
         ;[S.ox, S.ovx] = crit(S.ox, S.ovx, omega, dt)
         ;[S.oy, S.ovy] = crit(S.oy, S.ovy, omega, dt)
         ;[S.os, S.ovs] = crit(S.os, S.ovs, omega * 0.9, dt)
@@ -738,9 +707,9 @@ function Director({ tier, reduced, rig, onLowFps }: { tier: Tier; reduced: boole
           mascotVisible = true
         }
       }
-      // the dust: born on the blob's dissolve front, converging on Sudo's surface
+      // Fast luminous dust burst forming Sudo (visible during the 0.4s formation window)
       if (rig.dust) {
-        rig.dust.points.visible = !reduced && P > REBIRTH.DIS0 && P < REBIRTH.FORM1 + 0.02 && c.o * handFade > 0.01
+        rig.dust.points.visible = !reduced && P > 0.01 && P < REBIRTH.FORM1 + 0.04 && !suspended
         if (rig.dust.points.visible) {
           rig.dust.u.uP!.value = P
           ;(rig.dust.u.uBlobModel!.value as Matrix4).copy(rig.root.matrixWorld)
