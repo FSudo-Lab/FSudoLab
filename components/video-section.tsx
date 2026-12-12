@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { story } from '@/lib/story-content'
 
 gsap.registerPlugin(ScrollTrigger)
+if (typeof window !== 'undefined') ScrollTrigger.config({ ignoreMobileResize: true })
 
 const NEXT = 'collaborations'
 const smooth = (t: number) => {

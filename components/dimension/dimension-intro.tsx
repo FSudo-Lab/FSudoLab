@@ -393,6 +393,8 @@ export function DimensionIntro() {
     Promise.all([import('gsap'), import('gsap/ScrollTrigger')]).then(([{ gsap }, { ScrollTrigger }]) => {
       if (disposed) return
       gsap.registerPlugin(ScrollTrigger)
+      // Prevent iOS Safari address-bar show/hide from triggering ScrollTrigger refreshes that jump scroll upward
+      ScrollTrigger.config({ ignoreMobileResize: true })
       const vigEl = root.querySelector<HTMLElement>('.dim-vignette')
       const barEl = root.querySelector<HTMLElement>('.dim-progress span')
       let lastActive = 0
@@ -406,7 +408,8 @@ export function DimensionIntro() {
             end: () => `+=${root.offsetHeight - window.innerHeight}`,
             scrub: isTouch ? 0.25 : 0.65,
             invalidateOnRefresh: true,
-            snap: new URLSearchParams(window.location.search).has('nosnap')
+            // Disable snap on touch/iOS devices so GSAP never fights native momentum scroll or yanks back up
+            snap: isTouch || new URLSearchParams(window.location.search).has('nosnap')
               ? undefined
               : {
                   // Directional: rest on a composition you are already at, otherwise settle on the

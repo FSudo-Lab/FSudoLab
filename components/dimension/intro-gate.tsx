@@ -67,13 +67,15 @@ export function IntroGate() {
     const introSeen = () => !replaying && !!document.querySelector('#dimension[data-ready="true"], #dimension[data-mode="still"]') && window.scrollY < heroY() - 2
     const heroY = () => { const h = document.getElementById('top'); return h ? h.getBoundingClientRect().top + window.scrollY : 0 }
     const armed = () => floor && showRef.current && !keep && !html.classList.contains('fs-cinema-open')
+    const isTouch = window.matchMedia('(pointer: coarse)').matches
     const onScroll = () => {
       lastScroll = performance.now()
       if (!showRef.current || keep) return
       const top = heroY()
       if (introSeen()) seenOn = true
       if (!floor && (!replayed || seenOn) && !replaying && html.dataset.dimension !== 'on' && window.scrollY >= top - 2) floor = true
-      if (armed() && window.scrollY < top - 1) scrollNow(top)
+      // Never call scrollTo during active touch scrolling (causes iOS Safari momentum scroll jumps)
+      if (!isTouch && armed() && window.scrollY < top - 1) scrollNow(top)
     }
     window.addEventListener('scroll', onScroll, { passive: true })
     const atFloor = () => armed() && window.scrollY <= heroY() + 2
@@ -107,7 +109,9 @@ export function IntroGate() {
       if (!hero) return
       const heroTop = hero.getBoundingClientRect().top + window.scrollY
       if (window.scrollY >= heroTop - 2 && (!replayed || seenOn)) floor = true
-      if (window.scrollY >= heroTop - 2 && now - offSince > 1300 && now - lastScroll > 300) collapse()
+      // Wait longer on touch devices (950ms idle) so iOS Safari momentum scroll has completely stopped before unmounting the intro
+      const idleNeed = isTouch ? 950 : 350
+      if (window.scrollY >= heroTop - 2 && now - offSince > 1300 && now - lastScroll > idleNeed) collapse()
     }, 200)
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     let anchorT = 0

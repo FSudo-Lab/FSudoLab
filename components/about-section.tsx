@@ -19,7 +19,7 @@ export function AboutSection() {
           <div aria-hidden data-blob-anchor="about" data-mascot-spot="about" className="relative h-60 sm:h-72 lg:col-span-5 lg:h-auto lg:min-h-[30rem]" />
           <div className="lg:col-span-7">
             {/* the original website's running mark, not a kicker */}
-            <p aria-hidden className="text-right text-[12px] font-semibold uppercase tracking-[0.24em] tabular-nums text-[#6b5f80]">{c.mark}</p>
+            <p aria-hidden className="pr-14 text-right text-[12px] font-semibold uppercase tracking-[0.24em] tabular-nums text-[#6b5f80] lg:pr-0">{c.mark}</p>
             <h2 id="about-title" className="fs-display fs-h2 mt-8 border-t border-[#0B0912]/12 pt-10">
               {c.title} <span className="text-[#7136D0]">{c.accent}</span>
             </h2>
@@ -29,9 +29,9 @@ export function AboutSection() {
 
         <figure data-reveal="lines" className="about-pov mt-[clamp(5rem,10vw,9rem)] grid gap-6 lg:grid-cols-12 lg:gap-10">
           <figcaption className="text-[12px] font-semibold uppercase tracking-[0.24em] text-[#7136D0] lg:col-span-3 lg:pt-4">{c.pointOfViewLabel}</figcaption>
-          <blockquote className="fs-display text-[clamp(2.1rem,4.6vw,4.4rem)] font-medium leading-[1.04] tracking-[-0.04em] lg:col-span-9">
+          <blockquote className="fs-display text-[clamp(2rem,4.6vw,4.4rem)] font-medium leading-[1.18] tracking-[-0.035em] lg:col-span-9">
             {lines.map((l, i) => (
-              <span key={l} className="about-pov-line block overflow-hidden pb-[0.08em]">
+              <span key={l} className="about-pov-line block overflow-hidden pb-[0.22em]">
                 <span className="block" style={{ transitionDelay: `${i * 120}ms` }}>{i === lines.length - 1 ? <span className="text-[#7136D0]">{l}</span> : l}</span>
               </span>
             ))}

@@ -43,6 +43,7 @@ export function ProcessSection() {
     void Promise.all([import('gsap'), import('gsap/ScrollTrigger')]).then(([{ gsap }, { ScrollTrigger }]) => {
       if (disposed) return
       gsap.registerPlugin(ScrollTrigger)
+      ScrollTrigger.config({ ignoreMobileResize: true })
       mm = gsap.matchMedia()
       ;(mm as ReturnType<typeof gsap.matchMedia>).add('(max-width: 1023px) and (prefers-reduced-motion: no-preference)', () => {
         const n = c.steps.length
