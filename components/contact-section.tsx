@@ -1,5 +1,6 @@
 import { ArrowUpRight, Mail } from 'lucide-react'
 import Magnet from '@/components/react-bits/Magnet'
+import { SocialLinks } from '@/components/social-links'
 import { story } from '@/lib/story-content'
 
 // Contact (team component). WEB-06: palette, one primary inquiry CTA. WEB-06.1: the original website's contact heading
@@ -35,14 +36,18 @@ export function ContactSection() {
           <p data-reveal className="mt-8 max-w-lg text-lg leading-8 text-[#E4DCF2]/92">{c.lead}</p>
           <div data-reveal className="mt-11 flex flex-wrap items-center gap-x-8 gap-y-5">
             <Magnet padding={70} magnetStrength={5} maxOffset={10} wrapperClassName="contact-magnet">
-              <a href={`mailto:${c.email}`} className="fs-btn fs-btn-light contact-cta">
-                Start a project <ArrowUpRight aria-hidden className="h-4 w-4" />
+              <a href={c.mailto} className="fs-btn fs-btn-light contact-cta">
+                {c.cta} <ArrowUpRight aria-hidden className="h-4 w-4" />
               </a>
             </Magnet>
             <a href={`mailto:${c.email}`} className="fs-link inline-flex items-center gap-2 text-[#F4EFFA]">
               <Mail aria-hidden className="h-4 w-4 text-[#C7B3FA]" />
               {c.email}
             </a>
+          </div>
+          <div data-reveal className="mt-9">
+            <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#C7B3FA]/85">Follow us</p>
+            <SocialLinks showLabels />
           </div>
         </div>
       </div>

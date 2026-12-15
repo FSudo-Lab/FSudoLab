@@ -9,7 +9,7 @@ export const story = {
     title: 'Innovation conquers',
     accent: 'limits.',
     body: 'FSudoLab partners with ambitious teams to turn complex challenges into clear, useful, and beautifully engineered digital experiences.', // main-branch hero lead
-    primary: 'Start a project', // → #contact
+    primary: 'Free consultation', // → mailto:hello@fsudolab.com
     secondary: 'See our work', // → http://portfolio.fsudolab.com/
     scrollCue: 'Scroll to explore',
   },
@@ -74,7 +74,7 @@ export const story = {
       { term: 'What we believe', detail: 'The best digital work is not made to fit everyone. It is engineered to fit you.' },
     ],
     primary: 'See what we offer',
-    secondary: 'Start a project',
+    secondary: 'Free consultation',
     bg: '#F4EFFA',
   },
   // "What we offer" — shown right after About. Each service has an example of what you get.
@@ -275,6 +275,15 @@ export const story = {
     title: 'Let’s make the next thing matter.',
     lead: 'What are you working on? Bring us the rough idea. We design and build digital products, from the first sketch to the working release.',
     email: 'hello@fsudolab.com',
+    cta: 'Free consultation',
+    mailto: 'mailto:hello@fsudolab.com?subject=Free%20Consultation%20%E2%80%94%20FSudoLab',
+    socials: [
+      { id: 'tiktok', label: 'TikTok', href: 'https://www.tiktok.com/@fsudolab?_r=1&_t=ZS-9BugWoGGqWu' },
+      { id: 'facebook', label: 'Facebook', href: 'https://www.facebook.com/share/1QRc5iw2ur/?mibextid=wwXIfr' },
+      { id: 'instagram', label: 'Instagram', href: 'https://www.instagram.com/fsudolab?jplx=MWUxdG9vZTYybGhkbA%3D%3D&utm_source=qr' },
+      { id: 'youtube', label: 'YouTube', href: 'https://youtube.com/@fsudolab?si=mPoyIPOSQ9uk2eP1' },
+      { id: 'linkedin', label: 'LinkedIn', href: 'https://www.linkedin.com/company/fsudolab/' },
+    ],
     bg: '#21182F',
   },
 }

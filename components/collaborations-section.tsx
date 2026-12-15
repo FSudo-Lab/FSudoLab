@@ -260,7 +260,7 @@ export function CollaborationsSection() {
               </div>
             )}
             <div className="mt-9 flex flex-wrap items-center gap-x-7 gap-y-4">
-              <a href="#contact" onClick={() => { skipRestore.current = true; close(); requestAnimationFrame(() => document.getElementById('contact-title')?.focus({ preventScroll: true })) }} className="fs-btn fs-btn-ink">Start a project <ArrowUpRight aria-hidden className="h-4 w-4" /></a>
+              <a href={story.contact.mailto} onClick={() => { skipRestore.current = true; close() }} className="fs-btn fs-btn-ink">{story.contact.cta} <ArrowUpRight aria-hidden className="h-4 w-4" /></a>
               {open.link && (
                 <a href={open.link} target="_blank" rel="noopener noreferrer" className="fs-link text-[#0B0912]">Visit website <span className="sr-only">(opens in a new tab)</span></a>
               )}

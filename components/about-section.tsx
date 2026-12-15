@@ -29,10 +29,10 @@ export function AboutSection() {
 
         <figure data-reveal="lines" className="about-pov mt-[clamp(5rem,10vw,9rem)] grid gap-6 lg:grid-cols-12 lg:gap-10">
           <figcaption className="text-[12px] font-semibold uppercase tracking-[0.24em] text-[#7136D0] lg:col-span-3 lg:pt-4">{c.pointOfViewLabel}</figcaption>
-          <blockquote className="fs-display text-[clamp(2rem,4.6vw,4.4rem)] font-medium leading-[1.18] tracking-[-0.035em] lg:col-span-9">
+          <blockquote className="fs-display text-[clamp(2rem,4.6vw,4.4rem)] font-medium leading-[1.2] tracking-[-0.035em] lg:col-span-9">
             {lines.map((l, i) => (
-              <span key={l} className="about-pov-line block overflow-hidden pb-[0.22em]">
-                <span className="block" style={{ transitionDelay: `${i * 120}ms` }}>{i === lines.length - 1 ? <span className="text-[#7136D0]">{l}</span> : l}</span>
+              <span key={l} className="about-pov-line block pb-[0.16em]">
+                <span className="block" style={{ transitionDelay: `${i * 100}ms` }}>{i === lines.length - 1 ? <span className="text-[#7136D0]">{l}</span> : l}</span>
               </span>
             ))}
           </blockquote>

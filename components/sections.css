@@ -150,19 +150,10 @@ html.fs-cinema-open .site-nav, html.fs-cinema-open .chapter-rail, html.fs-cinema
 /* Dark tone of the site: night violet (Services, the Selected work hand-off); contact stays graphite. */
 :root { --fs-night: #150E24; }
 
-/* About: the point of view rises in line by line (the section's one authored moment), tied to scroll where the
-   browser supports scroll-driven animation, otherwise played once on arrival. */
+/* About: the point of view gently fades & rises in on arrival without overflow clipping or scroll-timeline stalls. */
 .reveal-ready [data-reveal='lines'], .reveal-ready [data-reveal='lines'].is-in { opacity: 1; transform: none; animation: none; transition: none; }
-.about-pov { view-timeline: --pov block; }
-.reveal-ready .about-pov-line > span { transform: translateY(105%); transition: transform .9s var(--fs-ease); }
-.reveal-ready .about-pov.is-in .about-pov-line > span { transform: none; }
-@supports (animation-timeline: view()) {
-  .reveal-ready .about-pov-line > span, .reveal-ready .about-pov.is-in .about-pov-line > span {
-    transition: none; animation: pov-rise linear both; animation-timeline: --pov; animation-range: entry 15% cover 38%;
-  }
-  .reveal-ready .about-pov-line:nth-child(2) > span { animation-range: entry 30% cover 48%; }
-}
-@keyframes pov-rise { from { transform: translateY(105%); } to { transform: none; } }
+.reveal-ready .about-pov-line > span { opacity: 0; transform: translate3d(0, 18px, 0); transition: opacity .65s ease, transform .75s var(--fs-ease); }
+.reveal-ready .about-pov.is-in .about-pov-line > span { opacity: 1; transform: none; }
 
 /* Collaborations (WEB-08): an automatic, seamless logo marquee (collaborations-section.tsx). No boxes, no borders; the
    strip fades at both edges. Each list carries its own trailing gap, so one list width is exactly one loop. */

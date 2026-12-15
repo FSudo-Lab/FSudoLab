@@ -87,39 +87,59 @@ export function HeroSection() {
 
   useEffect(() => {
     if (!allFramesLoaded) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
 
     let direction = 1
     let currentFrame = 1
-    let animation = 0
+    let rafId = 0
+    let lastTime = 0
+    let accumulator = 0
+    let onScreen = true
 
-    const advanceFrame = () => {
-      if (currentFrame === frameCount) direction = -1
-      if (currentFrame === 1) direction = 1
+    const hero = document.getElementById('top')
+    const io = new IntersectionObserver(([e]) => {
+      onScreen = !!e?.isIntersecting
+      hero?.toggleAttribute('data-offscreen', !onScreen)
+      if (onScreen) lastTime = 0
+    })
+    if (hero) io.observe(hero)
 
-      currentFrame += direction
-      // Swap the picture directly (no React re-render of the whole hero 30 times a second),
-      // and only while the hero is on screen and its frames are still showing.
+    const tick = (now: number) => {
+      rafId = window.requestAnimationFrame(tick)
+      if (!onScreen || document.hidden) return
+      if (!lastTime) {
+        lastTime = now
+        return
+      }
+      const dt = Math.min(100, now - lastTime)
+      lastTime = now
+      accumulator += dt
+      if (accumulator < frameDuration) return
+
+      const steps = Math.min(3, Math.floor(accumulator / frameDuration))
+      accumulator -= steps * frameDuration
+
+      for (let s = 0; s < steps; s++) {
+        if (currentFrame === frameCount) direction = -1
+        if (currentFrame === 1) direction = 1
+        currentFrame += direction
+      }
+
       const img = imgRef.current
-      if (img && onScreen && img.style.opacity !== '0') img.src = frameUrl(currentFrame)
-
-      animation = window.setTimeout(advanceFrame, frameDuration)
+      if (img && img.style.opacity !== '0') img.src = frameUrl(currentFrame)
     }
 
-    let onScreen = true
-    const hero = document.getElementById('top')
-    const io = new IntersectionObserver(([e]) => { onScreen = !!e?.isIntersecting; hero?.toggleAttribute('data-offscreen', !onScreen) })
-    if (hero) io.observe(hero)
-    animation = window.setTimeout(advanceFrame, frameDuration)
+    rafId = window.requestAnimationFrame(tick)
 
     return () => {
-      window.clearTimeout(animation)
+      window.cancelAnimationFrame(rafId)
       io.disconnect()
     }
   }, [allFramesLoaded])
 
   return (
     <section id="top" data-bg="#f5f3ef" data-theme="light" data-blob-anchor="hero" className={`relative isolate z-[2] min-h-svh overflow-hidden px-6 pb-20 pt-32 transition-colors duration-700 lg:px-10 lg:py-28 ${live ? 'bg-transparent' : 'bg-[#f5f3ef]'}`}>
-      <img ref={imgRef} src={frameUrl(1)} alt="" aria-hidden="true" className="hero-frames absolute inset-0 h-full w-full object-cover object-left md:object-center" />
+      <img ref={imgRef} src={frameUrl(1)} alt="" aria-hidden="true" decoding="async" className="hero-frames absolute inset-0 h-full w-full object-cover object-left will-change-transform md:object-center" />
       <div className="relative mx-auto grid max-w-7xl items-center gap-14 lg:grid-cols-[1fr_1.05fr]">
         <div className="relative hidden min-h-[430px] lg:block" aria-hidden="true" />
         {/* WEB-06: tagline + verified lead, one primary business CTA, one exploration CTA; no statistics. WEB-06.1: no kicker. */}
@@ -131,7 +151,7 @@ export function HeroSection() {
           <div className="mt-10 flex flex-wrap items-center gap-x-7 gap-y-4">
             {/* WEB-06.4: a restrained magnetic pull on desktop (React Bits Magnet; off for touch and reduced motion) */}
             <Magnet padding={70} magnetStrength={5} maxOffset={10}>
-              <a href="#contact" className="fs-btn fs-btn-primary">
+              <a href={story.contact.mailto} className="fs-btn fs-btn-primary">
                 {story.hero.primary} <ArrowUpRight aria-hidden className="h-4 w-4" />
               </a>
             </Magnet>

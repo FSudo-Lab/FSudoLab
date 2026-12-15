@@ -1,4 +1,5 @@
-import { ArrowUp } from 'lucide-react'
+import { ArrowUp, ArrowUpRight } from 'lucide-react'
+import { SocialLinks } from '@/components/social-links'
 import { SoundToggle } from '@/components/sound-toggle'
 import { story } from '@/lib/story-content'
 
@@ -29,6 +30,7 @@ export function SiteFooter() {
               <span className="fs-display text-xl font-semibold tracking-[-0.03em]">FSudoLab</span>
             </a>
             <p className="mt-5 max-w-sm text-[15px] leading-7 text-[#E4DCF2]/80">{story.about.lead}</p>
+            <SocialLinks className="mt-6" />
           </div>
           <nav aria-label="Footer" className="lg:col-span-3 lg:col-start-7">
             <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#C7B3FA]">Navigate</p>
@@ -40,7 +42,12 @@ export function SiteFooter() {
           </nav>
           <div className="lg:col-span-3">
             <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#C7B3FA]">Contact</p>
-            <a href={`mailto:${story.contact.email}`} className="fs-link mt-4 text-[15px] text-[#F4EFFA]">{story.contact.email}</a>
+            <a href={story.contact.mailto} className="fs-btn fs-btn-light mt-4 inline-flex text-sm">
+              {story.contact.cta} <ArrowUpRight aria-hidden className="h-4 w-4" />
+            </a>
+            <div className="mt-4">
+              <a href={`mailto:${story.contact.email}`} className="fs-link text-[15px] text-[#F4EFFA]">{story.contact.email}</a>
+            </div>
             <p className="mt-2 text-[15px] leading-7 text-[#E4DCF2]/80">{story.contact.kicker} Write to us.</p>
           </div>
         </div>
