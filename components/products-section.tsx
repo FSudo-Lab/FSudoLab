@@ -1,6 +1,6 @@
 'use client'
 
-import { Archive, Boxes, Calculator, Check, Clock, FileText, FolderArchive, LayoutGrid, Lock, Package, ReceiptText, ShieldCheck } from 'lucide-react'
+import { Archive, Boxes, Calculator, CalendarClock, Check, Clock, FileText, FolderArchive, LayoutGrid, Lock, Package, ReceiptText, ShieldCheck } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { story } from '@/lib/story-content'
 
@@ -92,6 +92,29 @@ function Preview({ item }: { item: Item }) {
       </div>
     )
   }
+  if (item.id === 'skedmii') {
+    // Decorative scheduling & appointment preview: calendar days and confirmed booking slots (shapes only, no data)
+    return (
+      <div className="prod-ui prod-ui-sked" aria-hidden="true">
+        <div className="prod-ui-row">
+          <span className="prod-ui-chip is-on"><CalendarClock className="h-3.5 w-3.5" /> Schedule</span>
+          <span className="prod-ui-dot" />
+        </div>
+        <div className="prod-sked-days">
+          {['M', 'T', 'W', 'T', 'F'].map((d, k) => (
+            <span key={k} data-on={k === 2}>{d}</span>
+          ))}
+        </div>
+        <div className="prod-sked-slots">
+          {[0, 1, 2].map((k) => (
+            <div key={k} className="prod-sked-slot" data-on={k === 1} style={{ ['--k' as string]: k }}>
+              <b /><i />
+            </div>
+          ))}
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="prod-ui prod-ui-meet" aria-hidden="true">
       <div className="prod-ui-row prod-tabs">
@@ -119,7 +142,9 @@ function Glyph({ item }: { item: Item }) {
         ? Calculator
         : item.id === 'genarchives'
           ? Archive
-          : LayoutGrid
+          : item.id === 'skedmii'
+            ? CalendarClock
+            : LayoutGrid
   return <span className="prod-glyph-ico"><Icon className="h-5 w-5" aria-hidden /></span>
 }
 

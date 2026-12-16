@@ -1,7 +1,7 @@
 'use client'
 
 import Magnet from '@/components/react-bits/Magnet'
-import { ArrowUpRight, RotateCcw } from 'lucide-react'
+import { ArrowUpRight, RotateCcw, Star } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { story } from '@/lib/story-content'
 
@@ -157,6 +157,32 @@ export function HeroSection() {
             </Magnet>
             <a href="http://portfolio.fsudolab.com/" target="_blank" rel="noopener noreferrer" className="fs-link text-white lg:text-[#0B0912]">{story.hero.secondary}</a>
           </div>
+          <dl className="mt-10 flex flex-wrap items-center gap-x-10 gap-y-4 border-t border-white/20 pt-6 lg:border-[#0B0912]/10">
+            <div>
+              <dt className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/75 lg:text-[#5b5272]">Projects</dt>
+              <dd className="fs-display mt-1 text-3xl font-semibold tracking-[-0.03em] text-white lg:text-[#0B0912]">
+                20<span className="text-[#E9D9FF] lg:text-[#7136D0]">+</span>
+              </dd>
+            </div>
+            <div className="h-9 w-px bg-white/20 lg:bg-[#0B0912]/12" aria-hidden="true" />
+            <div>
+              <dt className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/75 lg:text-[#5b5272]">Partner rating</dt>
+              <dd className="fs-display mt-1 flex items-center gap-2 text-3xl font-semibold tracking-[-0.03em] text-white lg:text-[#0B0912]">
+                <span>4.7</span>
+                <span className="flex items-center gap-0.5 text-[#FBBF24] lg:text-[#7136D0]" aria-label="4.7 out of 5 stars">
+                  {Array.from({ length: 4 }).map((_, i) => (
+                    <Star key={i} className="h-3.5 w-3.5 fill-current" aria-hidden />
+                  ))}
+                  <span className="relative inline-block h-3.5 w-3.5" aria-hidden="true">
+                    <Star className="h-3.5 w-3.5 opacity-30" />
+                    <span className="absolute inset-y-0 left-0 w-[70%] overflow-hidden">
+                      <Star className="h-3.5 w-3.5 fill-current" />
+                    </span>
+                  </span>
+                </span>
+              </dd>
+            </div>
+          </dl>
         </div>
       </div>
       {/* Sudo pass: the intro is not reachable by scrolling once seen; it can be replayed from here */}

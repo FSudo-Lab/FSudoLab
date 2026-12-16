@@ -343,7 +343,7 @@ export function updateMascot(m: Mascot, S: State, f: Frame): Action | null {
   if (formed && !reduced && f.ctx === 'products' && f.product && f.product !== S.lastProduct) {
     S.lastProduct = f.product
     const g: Action =
-      f.product === 'juant'
+      f.product === 'juant' || f.product === 'skedmii'
         ? 'clock'
         : f.product === 'hear'
           ? 'shh'

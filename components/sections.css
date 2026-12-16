@@ -454,6 +454,15 @@ html[data-sudo-egg] .blob-layer { z-index: 35; }
 .prod-arch-card { display: grid; gap: .45rem; padding: .65rem; border-radius: 11px; background: rgba(244, 239, 250, .05); border-top: 2px solid color-mix(in srgb, var(--acc) 75%, transparent); animation: prod-card .55s cubic-bezier(.2, .9, .3, 1) both; animation-delay: calc(var(--k) * 75ms); }
 .prod-arch-card span { height: 7px; width: 65%; border-radius: 4px; background: rgba(244, 239, 250, .26); }
 .prod-arch-card i { height: 18px; border-radius: 6px; background: color-mix(in srgb, var(--acc) 18%, rgba(244, 239, 250, .06)); }
+/* Skedmii decorative scheduling calendar & appointment slots */
+.prod-sked-days { display: grid; grid-template-columns: repeat(5, 1fr); gap: .35rem; }
+.prod-sked-days span { display: grid; place-items: center; height: 28px; border-radius: 8px; font-size: .72rem; font-weight: 600; color: rgba(244, 239, 250, .58); background: rgba(244, 239, 250, .05); }
+.prod-sked-days span[data-on='true'] { color: #0B0912; background: color-mix(in srgb, var(--acc) 88%, white); box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--acc) 80%, transparent); }
+.prod-sked-slots { display: grid; gap: .4rem; }
+.prod-sked-slot { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .48rem .65rem; border-radius: 9px; background: rgba(244, 239, 250, .05); border-left: 2.5px solid rgba(244, 239, 250, .18); animation: prod-card .5s cubic-bezier(.2, .9, .3, 1) both; animation-delay: calc(.12s + var(--k) * 75ms); }
+.prod-sked-slot[data-on='true'] { border-left-color: var(--acc); background: color-mix(in srgb, var(--acc) 14%, rgba(244, 239, 250, .06)); }
+.prod-sked-slot b { height: 7px; width: 52%; border-radius: 4px; background: rgba(244, 239, 250, .26); }
+.prod-sked-slot i { height: 7px; width: 20%; border-radius: 4px; background: color-mix(in srgb, var(--acc) 82%, white); }
 @media (prefers-reduced-motion: reduce) {
   .prod-stage, .prod-col i, .prod-inv i, .prod-acc-bars i, .prod-acc-row, .prod-arch-card { animation: none; } .prod-clock-m { animation: none; }
   .prod-tab { opacity: 1; transform: none; transition: background .2s, border-color .2s, color .2s; }

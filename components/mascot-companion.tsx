@@ -39,6 +39,7 @@ const LINES: Record<string, Cat> = {
   inventries: { k: 'speech', t: ['Counting stock… all present!', 'Every item right where it belongs!'], cool: 1200 },
   accountra: { k: 'speech', t: ['Balancing the books with Accountra!', 'Every cent neatly accounted for!'], cool: 600 },
   genarchives: { k: 'speech', t: ['Safely archived!', 'History, preserved & indexed!'], cool: 1200 },
+  skedmii: { k: 'speech', t: ['Booked and right on time with Skedmii!', 'Your calendar looks super tidy!'], cool: 600 },
   collab: { k: 'speech', t: ['Great people, right?'], cool: 60000 },
   testimonials: { k: 'speech', t: ['Kind words!'], cool: 60000 },
   contact: { k: 'speech', t: ['Say hello. I’ll wait.', 'Let’s build something!'], cool: 60000 },

@@ -183,6 +183,16 @@ export const story = {
         accent: '#F0648C',
         cta: 'Coming soon',
       },
+      {
+        id: 'skedmii',
+        name: 'Skedmii',
+        kind: 'Scheduling & Appointments',
+        tagline: 'Book smarter. Never miss a slot.',
+        body: 'A scheduling and appointment system designed to streamline bookings, calendars, and client reminders in one smooth flow.',
+        points: ['Smart appointment booking', 'Real-time calendar sync', 'Automated reminders'],
+        accent: '#38BDF8',
+        cta: 'Coming soon',
+      },
     ],
   },
   film: {
