@@ -164,8 +164,8 @@ export const story = {
         cta: 'Coming soon',
       },
       {
-        id: 'accsaas',
-        name: 'AccSaas',
+        id: 'accountra',
+        name: 'Accountra',
         kind: 'Accounting SaaS',
         tagline: 'Clear books. Confident decisions.',
         body: 'An accounting SaaS service designed to keep bookkeeping, ledgers, and financial workflows organized in one place.',

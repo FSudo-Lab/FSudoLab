@@ -364,22 +364,13 @@ function Director({ tier, reduced, rig, onLowFps }: { tier: Tier; reduced: boole
     const suspended = html.classList.contains('fs-cinema-open') || html.dataset.dimension === 'on'
     mascotBus.suspended = suspended
 
-    // Fast Dust → Sudo formation (~0.42s, no slow dropping WebGL blob).
-    // HeroSection keeps its animated hero blob; scrolling down toward About bursts luminous dust directly into Sudo.
-    const aboutReady = geo.aboutTop > 0
-    const inHeroTop = aboutReady ? y < Math.max(60, geo.aboutTop - H * 0.72) : y < H * 0.28
-    const rawP = !!rig.mascot && rig.warm && !inHeroTop ? 1 : 0
-    if (reduced) {
-      S.p = rawP
-      S.pV = 0
-    } else {
-      const rate = rawP > S.p ? 2.45 : 3.2 // fast ~0.4s dust-to-Sudo formation (quicker in reverse)
-      const step = Math.sign(rawP - S.p) * Math.min(Math.abs(rawP - S.p), rate * dt)
-      S.p = clamp01(S.p + step)
-    }
+    // No dust/dissolve transition on Sudo: Sudo is already formed and stays in place in About
+    // ("A digital innovation studio for ambitious teams"), then smoothly follows the visitor down into Discover, Design, Deliver.
+    const rawP = !!rig.mascot && rig.warm ? 1 : 0
+    S.p = rawP
+    S.pV = 0
     const P = S.p
-    const pm = (q: number, a0: number, a1: number, b0: number, b1: number) => b0 + (b1 - b0) * clamp01((q - a0) / (a1 - a0))
-    const FM = P < REBIRTH.FORM0 ? pm(P, 0, REBIRTH.FORM0, 0, 0.7) : P < REBIRTH.FORM1 ? pm(P, REBIRTH.FORM0, REBIRTH.FORM1, 0.7, 0.93) : P < 0.9 ? pm(P, REBIRTH.FORM1, 0.9, 0.93, 0.99) : pm(P, 0.9, 1, 0.99, 1)
+    const FM = P
     // Keep the dropping WebGL blob hidden (HeroSection's animated blob stays crisp in #top)
     u.uOpacity.value = 0
     rig.body.visible = false
@@ -548,18 +539,24 @@ function Director({ tier, reduced, rig, onLowFps }: { tier: Tier; reduced: boole
       const key = tripKey + (S.avoid ? `@${Math.round(S.avoid.x)},${Math.round(S.avoid.y)}` : '')
       const pxPrev = S.mx, pyPrev = S.my
       if (key !== S.spot) {
+        const firstMount = S.spot === ''
         S.spot = key
-        // WEB-08: a new destination while Sudo is far off screen (its old anchor scrolled away, e.g. after Products)
-        // starts the journey just outside the screen edge: the move is invisible, and Sudo glides in instead of diving
-        // in from a thousand pixels away
-        const edge = S.msize * 0.6
-        if (!dragging && P >= 0.999) {
-          S.mx = Math.min(W + edge, Math.max(-edge, S.mx)); S.my = Math.min(H + edge, Math.max(-edge, S.my))
-          S.ovx = Math.max(-1200, Math.min(1200, S.ovx)); S.ovy = Math.max(-1200, Math.min(1200, S.ovy))
+        if (firstMount) {
+          // Place Sudo immediately in its About slot with zero entrance jump or transition
+          S.mx = tx; S.my = ty; S.msize = ts
+          S.ox = 0; S.oy = 0; S.os = 0; S.ovx = 0; S.ovy = 0; S.ovs = 0
+          S.tripDist = 0; S.twirlAt = -1
+        } else {
+          // WEB-08: a new destination while Sudo is far off screen starts the journey just outside the screen edge
+          const edge = S.msize * 0.6
+          if (!dragging && P >= 0.999) {
+            S.mx = Math.min(W + edge, Math.max(-edge, S.mx)); S.my = Math.min(H + edge, Math.max(-edge, S.my))
+            S.ovx = Math.max(-1200, Math.min(1200, S.ovx)); S.ovy = Math.max(-1200, Math.min(1200, S.ovy))
+          }
+          S.ox = S.mx - tx; S.oy = S.my - ty; S.os = S.msize - ts
+          S.tripDist = Math.hypot(S.ox, S.oy)
+          S.twirlAt = S.homing ? 0.45 : -1
         }
-        S.ox = S.mx - tx; S.oy = S.my - ty; S.os = S.msize - ts
-        S.tripDist = Math.hypot(S.ox, S.oy)
-        S.twirlAt = S.homing ? 0.45 : -1
       }
       const prevTravel = S.travel
       if (dragging) {
@@ -721,16 +718,9 @@ function Director({ tier, reduced, rig, onLowFps }: { tier: Tier; reduced: boole
           mascotVisible = true
         }
       }
-      // Fast luminous dust burst forming Sudo (visible during the 0.4s formation window)
+      // Dust transition disabled so Sudo stays solidly in place in About and follows smoothly on scroll
       if (rig.dust) {
-        rig.dust.points.visible = !reduced && P > 0.01 && P < REBIRTH.FORM1 + 0.04 && !suspended
-        if (rig.dust.points.visible) {
-          rig.dust.u.uP!.value = P
-          ;(rig.dust.u.uBlobModel!.value as Matrix4).copy(rig.root.matrixWorld)
-          ;(rig.dust.u.uDisT!.value as Vector3).copy(DIS_T)
-          M.body.updateMatrixWorld()
-          ;(rig.dust.u.uMascotModel!.value as Matrix4).copy(M.body.matrixWorld)
-        }
+        rig.dust.points.visible = false
       }
       // the jetpack: a glow at the base and a fine streak along the path, scaled by speed (drag or a flight)
       if (rig.thrust) {

@@ -22,13 +22,13 @@ const SPEED = 36 // px per second, the same on every screen
 
 // Pixel size of each logo file, for equal-area optical sizing; `optical` corrects logos with built-in padding.
 const LOGO_SIZE: Record<string, [number, number, number?]> = {
-  '/partners/CWM.webp': [992, 1056, 1.3],
-  '/partners/genzslangs.webp': [657, 380],
+  '/partners/CWM.webp': [338, 360, 1.3],
+  '/partners/genzslangs.webp': [360, 208],
   '/partners/JuanT.webp': [214, 216, 0.9],
-  '/partners/jentaime_logo.webp': [610, 610, 1.1],
-  '/partners/smartFshop.webp': [418, 373],
+  '/partners/jentaime_logo.webp': [360, 360, 1.1],
+  '/partners/smartFshop.webp': [360, 321],
   '/partners/smartfarming.webp': [266, 280],
-  '/partners/Amen-Matt.webp': [754, 331],
+  '/partners/Amen-Matt.webp': [360, 158],
 }
 
 function Logo({ p }: { p: Partner }) {
@@ -36,7 +36,7 @@ function Logo({ p }: { p: Partner }) {
   const k = (optical / Math.sqrt(w / h)).toFixed(3)
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={p.logo} alt="" width={w} height={h} loading="lazy" decoding="async" draggable={false} className="collab-img" style={{ height: `calc(var(--logo-h) * ${k})` }} />
+    <img src={p.logo} alt="" width={w} height={h} loading="eager" decoding="async" draggable={false} className="collab-img" style={{ height: `calc(var(--logo-h) * ${k})` }} />
   )
 }
 

@@ -1,4 +1,5 @@
 import { Poppins } from 'next/font/google'
+import { AmbientMusic } from '@/components/ambient-music'
 import { AboutSection } from '@/components/about-section'
 import { BlobStage } from '@/components/blob/BlobStage'
 import { CollaborationsSection } from '@/components/collaborations-section'
@@ -10,13 +11,13 @@ import { JumpTransition } from '@/components/jump-transition'
 import { LiquidGlass } from '@/components/liquid-glass'
 import { MascotCompanion } from '@/components/mascot-companion'
 import { MascotHandle } from '@/components/mascot-handle'
+import { MissionVisionSection } from '@/components/mission-vision-section'
 import { Navbar } from '@/components/navbar'
 import { ProcessSection } from '@/components/process-section'
 import { ProductsSection } from '@/components/products-section'
 import { SelectedWork } from '@/components/selected-work'
 import { ServicesSection } from '@/components/services-section'
 import { SiteFooter } from '@/components/site-footer'
-import { TestimonialsPreview } from '@/components/testimonials-preview'
 import { VideoSection } from '@/components/video-section'
 import '@/components/sections.css'
 
@@ -58,12 +59,13 @@ export default function Page() {
       <SelectedWork />
       <VideoSection />
       <CollaborationsSection />
-      {/* review only (placeholder quotes): dev server, a local host, or ?preview=testimonials — never public by default */}
-      <TestimonialsPreview />
+      {/* Mission & Vision replaces Testimonials on the public site until real partner testimonials are approved */}
+      <MissionVisionSection />
       <ContactSection />
       <CookieConsent />
       <LiquidGlass />
       <JumpTransition />
+      <AmbientMusic />
       <SiteFooter />
     </main>
   )

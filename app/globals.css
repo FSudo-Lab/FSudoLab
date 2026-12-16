@@ -510,8 +510,11 @@ html[data-intro='on'], html[data-intro='on'] body { overflow: hidden; overscroll
 }
 .intro-skip:focus-visible { outline: 3px solid #c447f0; outline-offset: 3px; }
 html:not([data-intro='on']) .intro-skip { opacity: 0; pointer-events: none; }
-/* The navbar steps aside while the intro plays. */
-.site-nav { transition: opacity .4s ease, background-color .4s ease, border-color .4s ease; }
+/* The navbar steps aside while the intro plays or while scrolling down past the hero. */
+.site-nav { transition: transform .38s cubic-bezier(.16, 1, .3, 1), opacity .35s ease, background-color .4s ease, border-color .4s ease; will-change: transform, opacity; }
+.site-nav.is-nav-hidden { transform: translate3d(0, calc(-100% - 2.25rem), 0); opacity: 0; pointer-events: none; }
+.site-nav.is-nav-hidden > a, .site-nav.is-nav-hidden > button { pointer-events: none !important; }
+.site-nav.is-nav-hidden:has(:focus-visible) { transform: translate3d(0, 0, 0); opacity: 1; pointer-events: auto; }
 html[data-intro='on'] .site-nav { opacity: 0; pointer-events: none; }
 @keyframes intro-boot { from { opacity: 0; filter: blur(14px) brightness(2); } }
 @keyframes intro-sweep { 0% { background-position: 120% 0; } 60%, 100% { background-position: -60% 0; } }

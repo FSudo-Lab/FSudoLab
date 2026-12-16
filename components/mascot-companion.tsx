@@ -32,11 +32,13 @@ const LINES: Record<string, Cat> = {
   discover: { k: 'thought', t: ['Hmm… what if?', 'Ooh, a question!'], cool: 30000 },
   design: { k: 'thought', t: ['Let me try something.', 'Pixels, assemble!'], cool: 30000 },
   deliver: { k: 'speech', t: ['Shipped it!', 'Ta-da!'], cool: 30000 },
-  // the products (Hear: respectful of what it is for)
-  juant: { k: 'speech', t: ['Every second counts.', 'Clocking in!'], cool: 30000 },
-  hear: { k: 'speech', t: ['Speaking up should feel safe.', 'I’m all ears. Well... almost.'], cool: 30000 },
-  meetasco: { k: 'speech', t: ['Let’s get organized!', 'Docs, tasks, boards. Tidy!'], cool: 30000 },
-  inventries: { k: 'speech', t: ['Let’s get everything in order!', 'Counting boxes... all present!'], cool: 30000 },
+  // the products: Sudo speaks for every product (01–06) whenever selected
+  juant: { k: 'speech', t: ['Every second counts!', 'Clocking in with JuanT!'], cool: 1200 },
+  hear: { k: 'speech', t: ['Speaking up should feel safe.', 'I’m all ears. Well… almost.'], cool: 1200 },
+  meetasco: { k: 'speech', t: ['Let’s get organized!', 'Docs, tasks, boards — all tidy!'], cool: 1200 },
+  inventries: { k: 'speech', t: ['Counting stock… all present!', 'Every item right where it belongs!'], cool: 1200 },
+  accountra: { k: 'speech', t: ['Balancing the books with Accountra!', 'Every cent neatly accounted for!'], cool: 600 },
+  genarchives: { k: 'speech', t: ['Safely archived!', 'History, preserved & indexed!'], cool: 1200 },
   collab: { k: 'speech', t: ['Great people, right?'], cool: 60000 },
   testimonials: { k: 'speech', t: ['Kind words!'], cool: 60000 },
   contact: { k: 'speech', t: ['Say hello. I’ll wait.', 'Let’s build something!'], cool: 60000 },
@@ -101,13 +103,33 @@ export function MascotCompanion() {
     // a line the volleyball moment needs said now (it owns the bubble while it runs)
     const onSay = (e: Event) => { const d = (e as CustomEvent<{ k: Kind; t: string }>).detail; if (d?.t) show(d.k ?? 'speech', d.t, 2600) }
     const onEgg = (e: Event) => { S.egg = (e as CustomEvent<string>).detail === 'start' }
-    const onProduct = (e: Event) => { const id = String((e as CustomEvent<string>).detail || ''); if (mascotBus.context === 'products') window.setTimeout(() => { if (mascotBus.context === 'products') speak(id, true) }, 450) }
+    let currentProduct = 'juant'
+    let prodTimer = 0
+    const speakProduct = (id: string) => {
+      const B = mascotBus
+      if (B.suspended || !B.screen.visible || S.egg) return
+      const cat = LINES[id]
+      if (!cat) return
+      const pool = cat.t.filter((x) => !S.recent.includes(x))
+      const t = pool.length ? pool[Math.floor(Math.random() * pool.length)]! : cat.t[0]!
+      S.catAt[id] = performance.now()
+      show(cat.k, t, 3200)
+    }
+    const onProduct = (e: Event) => {
+      const id = String((e as CustomEvent<string>).detail || '')
+      if (!id) return
+      currentProduct = id
+      window.clearTimeout(prodTimer)
+      prodTimer = window.setTimeout(() => {
+        speakProduct(id)
+      }, 90)
+    }
     const onAction = (e: Event) => {
       const { kind } = (e as CustomEvent<{ kind: string }>).detail
       if (kind === 'dizzy') speak('dizzy', true)
       else if (kind === 'land') speak('land', true)
       else if (kind === 'doze') speak('doze', true)
-      else if (RARE_ACTIONS.has(kind) && !mascotBus.peeking) { if (Math.random() < 0.8) speak(kind, true) }
+      else if (RARE_ACTIONS.has(kind) && !mascotBus.peeking && mascotBus.context !== 'products') { if (Math.random() < 0.8) speak(kind, true) }
       else if (kind === 'wake') speak('wake', true)
       else if (kind === 'idea') speak('idea')
       else if (kind === 'twirl' && !mascotBus.docked) speak('home', true)
@@ -127,8 +149,13 @@ export function MascotCompanion() {
       if (B.context !== S.ctx) {
         S.ctx = B.context
         const c = B.context
-        // about one line per section entry (Products speaks per product instead, from `fs:product`)
-        if (c !== 'none' && c !== 'other' && c !== 'products' && !S.ctxSaid.has(c)) {
+        // about one line per section entry (Products speaks for the active product on entry & every tab switch)
+        if (c === 'products') {
+          window.clearTimeout(prodTimer)
+          prodTimer = window.setTimeout(() => {
+            if (mascotBus.context === 'products') speakProduct(currentProduct)
+          }, 350)
+        } else if (c !== 'none' && c !== 'other' && !S.ctxSaid.has(c)) {
           window.clearTimeout(S.ctxT)
           S.ctxT = window.setTimeout(() => { if (mascotBus.context === c) { S.ctxSaid.add(c); speak(c === 'about' ? 'greeting' : c) } }, 1100)
         }

@@ -60,7 +60,7 @@ function Preview({ item }: { item: Item }) {
       </div>
     )
   }
-  if (item.id === 'accsaas') {
+  if (item.id === 'accountra') {
     // Decorative accounting SaaS preview: ledger rows and balance bars (shapes only, no data)
     return (
       <div className="prod-ui prod-ui-acc" aria-hidden="true">
@@ -110,12 +110,12 @@ function Preview({ item }: { item: Item }) {
 }
 
 function Glyph({ item }: { item: Item }) {
-  if (item.id === 'juant') return <img src="/partners/JuanT.webp" alt="" width={40} height={40} loading="lazy" decoding="async" className="prod-glyph-img" />
+  if (item.id === 'juant') return <img src="/partners/JuanT.webp" alt="" width={40} height={40} loading="eager" decoding="async" className="prod-glyph-img" />
   const Icon = item.id === 'hear'
     ? ShieldCheck
     : item.id === 'inventries'
       ? Boxes
-      : item.id === 'accsaas'
+      : item.id === 'accountra'
         ? Calculator
         : item.id === 'genarchives'
           ? Archive

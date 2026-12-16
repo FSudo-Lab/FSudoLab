@@ -1,34 +1,18 @@
 'use client'
 
 import { ArrowLeft, ArrowRight } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { story } from '@/lib/story-content'
 
-// Testimonials (WEB-06.1 → WEB-06.4): the editorial review section, ready for real quotes (WEB-07). The team's original
-// (components/testimonials-section.tsx) is kept, unmounted.
-// REVIEW ONLY: every quote in lib/story-content.ts `testimonials` is still a placeholder, so this section never renders on
-// the public site by default. It shows on the development server, on a local host (localhost, 127.0.0.1, *.local: local
-// review of a production build), or with `?preview=testimonials` — always under a visible "sample testimonials" notice.
-// When real, approved quotes exist, replace the data and drop the gate (see the Obsidian content checklist).
-// Design (WEB-06.4): one large editorial quote at a time with a giant quotation mark, the partner's logo, name, role and
-// company; manual Previous/Next (buttons, arrow keys, swipe), a segmented progress indicator and a directional
-// transition. No autoplay, no cards. Reduced motion: an instant change.
-const isLocalHost = (h: string) => h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h.endsWith('.local')
-
+// Testimonials: editorial quote showcase with partner logo, manual Previous/Next (buttons, arrow keys, swipe),
+// segmented progress indicator and directional transition. Always rendered publicly.
 export function TestimonialsPreview() {
   const c = story.testimonials
   const logos = Object.fromEntries(story.partners.items.map((p) => [p.name, p.logo]))
-  const [show, setShow] = useState(process.env.NODE_ENV === 'development')
   const [index, setIndex] = useState(0)
   const [dir, setDir] = useState(1)
   const swipe = useRef<{ x: number; y: number } | null>(null)
   const n = c.items.length
-
-  useEffect(() => {
-    if (isLocalHost(window.location.hostname) || new URLSearchParams(window.location.search).get('preview') === 'testimonials') setShow(true)
-  }, [])
-
-  if (!show) return null
 
   const go = (i: number) => {
     const j = Math.max(0, Math.min(n - 1, i))
@@ -41,10 +25,7 @@ export function TestimonialsPreview() {
   return (
     <section id="testimonials" data-bg={c.bg} data-theme="light" data-blob-anchor="partners" aria-labelledby="testimonials-title" className="fs-section relative z-[2] text-[#0B0912]">
       <div className="fs-wrap">
-        <p role="note" className="testimonials-flag">
-          Preview: sample testimonials (placeholders, not client endorsements). Shown only for local review until real, approved quotes replace them.
-        </p>
-        <div className="mt-14 grid gap-12 lg:grid-cols-12 lg:gap-10">
+        <div className="grid gap-12 lg:grid-cols-12 lg:gap-10">
           <div className="flex flex-col lg:col-span-4">
             <p className="text-[12px] font-semibold uppercase tracking-[0.24em] text-[#7136D0]">{c.chapter}</p>
             <h2 id="testimonials-title" className="fs-display fs-h2 mt-6 max-w-[12ch]">{c.title}</h2>
