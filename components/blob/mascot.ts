@@ -405,6 +405,7 @@ export function updateMascot(m: Mascot, S: State, f: Frame): Action | null {
   if (p && dist < 5) { lookX = p.x; lookY = p.y }                        // notices the cursor; eyes follow
   if (f.lookAt && !p) { lookX = f.lookAt.x; lookY = f.lookAt.y }         // Contact: glances at the symbol
   if (f.ctx === 'deliver') expr = 'happy'
+  if (f.ctx === 'products') expr = 'focused'                              // confident smirk while showing off FSudoLab products
   if (f.ctx === 'collab' || f.ctx === 'testimonials') expr = S.ctxT < 3 ? 'happy' : 'neutral'
   if (act === 'idea' || (f.ctx === 'discover' && S.ctxT < 4)) expr = 'thinking'
   if (act === 'experiment') expr = S.actT < 1.5 ? 'focused' : 'love'
@@ -414,10 +415,10 @@ export function updateMascot(m: Mascot, S: State, f: Frame): Action | null {
   if (act === 'yawn') expr = S.actT < 1.4 ? 'surprised' : 'sleepy'
   if (act === 'poke') expr = 'wink'
   if (act === 'nod') expr = 'happy'
-  if (act === 'clock') { expr = S.actT < 1.6 ? 'lookUp' : 'happy' }
-  if (act === 'shh') expr = 'wink'
-  if (act === 'cards') expr = S.actT < 1.4 ? 'focused' : 'happy'
-  if (act === 'boxes') expr = S.actT < 1.5 ? 'focused' : 'happy'
+  if (act === 'clock') { expr = S.actT < 1.0 ? 'lookUp' : 'focused' }
+  if (act === 'shh') expr = 'focused'
+  if (act === 'cards') expr = 'focused'
+  if (act === 'boxes') expr = 'focused'
   if (act === 'laugh') expr = 'bigsmile'
   if (act === 'curious') expr = S.actT < 1.1 ? 'lookUp' : S.actT < 2.0 ? 'thinking' : 'happy'
   if (act === 'surprised') expr = 'surprised'
@@ -477,6 +478,7 @@ export function updateMascot(m: Mascot, S: State, f: Frame): Action | null {
   ;(u.uLean!.value as { x: number; y: number }).y = reduced ? 0 : S.leanY
   // ── arms: the frames' wave at rest, raised when happy, a big wave to greet, up to dangle, trailing in the wind
   let aL = 0.14 + Math.sin(f.time * 2.6 + 0.2) * 0.16, aR = 0.14 + Math.sin(f.time * 2.6 + 1.0) * 0.16
+  if (f.ctx === 'products') { aL += 0.34; aR += 0.42 }
   if (expr === 'happy' || expr === 'bigsmile' || expr === 'love') { aL += 0.35; aR += 0.35 }
   if (act === 'greet' || act === 'wave') { aR = 1.0 + Math.sin(f.time * 13) * 0.45 }
   if (expr === 'celebrating') { aL = 1.15 + Math.sin(f.time * 16) * 0.2; aR = 1.15 + Math.sin(f.time * 16 + 1.4) * 0.2 }
@@ -511,8 +513,8 @@ export function updateMascot(m: Mascot, S: State, f: Frame): Action | null {
   const pk = p && !reduced ? cl((1.4 - dist) / 1.0) * 0.6 : 0
   u.uPokeAmt!.value = (u.uPokeAmt!.value as number) + (pk - (u.uPokeAmt!.value as number)) * (1 - Math.exp(-7 * dt))
   // head: a tilt toward the pointer, a shake-off after landing, a nod, a turn, the twirl, a bob and hops
-  const tilt = reduced ? 0 : (p ? Math.max(-1, Math.min(1, -p.x)) * 0.08 : 0) + (S.landT < 1 && S.landT > 0.35 ? Math.sin(S.landT * 28) * 0.12 * (1 - S.landT) : 0) + (act === 'look' ? Math.sin(S.actT * 2.4) * 0.06 : 0) + (act === 'curious' && S.actT < 2 ? Math.sin(S.actT * 1.6) * 0.16 : 0)
-  const turn = reduced ? 0 : (p ? Math.max(-1, Math.min(1, p.x)) * 0.25 : 0) + (act === 'look' ? Math.sin(S.actT * 2.4) * 0.3 : 0) + (f.lookAt ? Math.sign(f.lookAt.x) * 0.25 : 0)
+  const tilt = reduced ? 0 : (f.ctx === 'products' ? -0.07 : 0) + (p ? Math.max(-1, Math.min(1, -p.x)) * 0.08 : 0) + (S.landT < 1 && S.landT > 0.35 ? Math.sin(S.landT * 28) * 0.12 * (1 - S.landT) : 0) + (act === 'look' ? Math.sin(S.actT * 2.4) * 0.06 : 0) + (act === 'curious' && S.actT < 2 ? Math.sin(S.actT * 1.6) * 0.16 : 0)
+  const turn = reduced ? 0 : (f.ctx === 'products' && !p ? 0.14 : 0) + (p ? Math.max(-1, Math.min(1, p.x)) * 0.25 : 0) + (act === 'look' ? Math.sin(S.actT * 2.4) * 0.3 : 0) + (f.lookAt ? Math.sign(f.lookAt.x) * 0.25 : 0)
   S.tilt += (tilt - S.tilt) * (1 - Math.exp(-8 * dt)); S.turn += (turn - S.turn) * (1 - Math.exp(-4 * dt))
   S.nod = !reduced && act === 'nod' && S.actT < 1.3 ? Math.sin(S.actT * 10) * 0.14 * (1 - S.actT / 1.3) : 0
   const spinY = spin < 1 ? (spin * spin * (3 - 2 * spin)) * Math.PI * 2 : 0

@@ -473,17 +473,10 @@ function Director({ tier, reduced, rig, onLowFps }: { tier: Tier; reduced: boole
         }
       }
       else if (ctx === 'products') {
-        // Products: Sudo rests beside the heading ONLY when clear of the title & lead text;
-        // if the column is narrow and it would overlap text, Sudo stays politely on the right edge (companion peek).
+        // Products: always dock Sudo proudly beside the "Products we build and run." heading on the right side
         const rr = spotEl('[data-mascot-spot="products"]')
-        const titleR = spotEl('#products-title')
-        const leadR = spotEl('#products .fs-lead')
-        const navTop = document.querySelector('.site-nav')?.getBoundingClientRect().bottom ?? 80
-        const hits = (a: DOMRect | null, b: DOMRect | null) =>
-          !!a && !!b && a.left < b.right + 10 && a.right > b.left - 10 && a.top < b.bottom + 6 && a.bottom > b.top - 6
-        const clearOfText = !!rr && !hits(rr, titleR) && !hits(rr, leadR)
-        if (clearOfText && rr.top + rr.height * 0.35 > navTop) {
-          spotS = Math.min(132, rr.height * (coarse ? 0.92 : 0.8))
+        if (rr && rr.bottom > 20 && rr.top < H - 20) {
+          spotS = Math.min(156, rr.height * (coarse ? 0.92 : 0.94))
           spotX = rr.left + rr.width / 2
           spotY = rr.top + rr.height / 2
           spotKey = 'products'

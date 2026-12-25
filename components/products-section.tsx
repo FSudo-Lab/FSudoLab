@@ -1,6 +1,6 @@
 'use client'
 
-import { Archive, Boxes, Calculator, CalendarClock, Check, Clock, FileText, FolderArchive, LayoutGrid, Lock, Package, ReceiptText, ShieldCheck } from 'lucide-react'
+import { Archive, ArrowUpRight, Boxes, Calculator, CalendarClock, Check, Clock, FileText, FolderArchive, LayoutGrid, Lock, Package, ReceiptText, ShieldCheck } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { story } from '@/lib/story-content'
 
@@ -18,6 +18,38 @@ import { story } from '@/lib/story-content'
 type Item = (typeof story.products.items)[number]
 
 function Preview({ item }: { item: Item }) {
+  const previewSrc = 'preview' in item ? item.preview : undefined
+  const liveUrl = 'url' in item ? item.url : undefined
+  const domain = 'domain' in item ? item.domain : undefined
+
+  if (previewSrc) {
+    const frame = (
+      <div className="prod-shot group">
+        <div className="prod-shot-bar" aria-hidden="true">
+          <span className="prod-shot-dots"><i /><i /><i /></span>
+          <span className="prod-shot-url">{domain || item.name}</span>
+          {liveUrl && <ArrowUpRight className="h-3 w-3 opacity-60 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" />}
+        </div>
+        <div className="prod-shot-body">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={previewSrc}
+            alt={`${item.name} live landing page preview`}
+            width={1280}
+            height={720}
+            loading="eager"
+            decoding="async"
+            className="h-full w-full object-cover object-top transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.03]"
+          />
+        </div>
+      </div>
+    )
+    return liveUrl ? (
+      <a href={liveUrl} target="_blank" rel="noopener noreferrer" className="block w-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--acc)]" aria-label={`Open ${item.name} live site`}>
+        {frame}
+      </a>
+    ) : frame
+  }
   if (item.id === 'juant') {
     return (
       <div className="prod-ui prod-ui-juant" aria-hidden="true">
@@ -198,7 +230,7 @@ export function ProductsSection() {
         <div className="relative lg:col-span-5">
           {/* Sudo rests here, beside the heading, on every screen size (WEB-07.2: on phones too, in the empty space right of the
               heading, outside the product card); drawn by the blob canvas, never over the copy, the chips or the stage */}
-          <div aria-hidden data-mascot-spot="products" className="prod-sudo-spot pointer-events-none absolute right-0 top-14 h-44 w-36" />
+          <div aria-hidden data-mascot-spot="products" className="prod-sudo-spot pointer-events-none absolute -right-2 top-12 h-40 w-36 lg:-right-4 lg:top-10 lg:h-44 lg:w-40" />
           <p className="prod-eyebrow">{c.eyebrow}</p>
           <h2 id="products-title" className="fs-display fs-h2 mt-4 max-w-[12ch]">
             {c.title} <span className="text-[#C9A8FF]">{c.accent}</span>
@@ -246,8 +278,20 @@ export function ProductsSection() {
               <ul className="prod-points mt-6">
                 {item.points.map((t) => <li key={t}><span aria-hidden className="prod-tick"><Check className="h-3 w-3" /></span>{t}</li>)}
               </ul>
-              {/* no product URL yet: not a link (no dead ends) */}
-              <p className="prod-soon mt-8"><span aria-hidden className="prod-soon-dot" />{item.cta}</p>
+              {'url' in item && item.url ? (
+                <a
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="prod-live-link mt-8"
+                >
+                  <span aria-hidden className="prod-soon-dot" />
+                  {item.cta}
+                  <ArrowUpRight className="h-4 w-4" aria-hidden />
+                </a>
+              ) : (
+                <p className="prod-soon mt-8"><span aria-hidden className="prod-soon-dot" />{item.cta}</p>
+              )}
             </div>
           </div>
         </div>
