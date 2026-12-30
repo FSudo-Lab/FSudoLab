@@ -10,7 +10,6 @@ export const story = {
     accent: 'limits.',
     body: 'FSudoLab partners with ambitious teams to turn complex challenges into clear, useful, and beautifully engineered digital experiences.', // main-branch hero lead
     primary: 'Free consultation', // → mailto:hello@fsudolab.com
-    secondary: 'See our work', // → http://portfolio.fsudolab.com/
     scrollCue: 'Scroll to explore',
   },
   spark: {

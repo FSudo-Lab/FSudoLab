@@ -200,7 +200,6 @@ export function HeroSection() {
                 {story.hero.primary} <ArrowUpRight aria-hidden className="h-4 w-4" />
               </a>
             </Magnet>
-            <a href="http://portfolio.fsudolab.com/" target="_blank" rel="noopener noreferrer" className="fs-link text-white lg:text-[#0B0912]">{story.hero.secondary}</a>
           </div>
           <dl className="mt-10 flex flex-wrap items-center gap-x-10 gap-y-4 border-t border-white/20 pt-6 lg:border-[#0B0912]/10">
             <div>
