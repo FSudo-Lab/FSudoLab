@@ -1,6 +1,6 @@
 'use client'
 
-import { Archive, ArrowUpRight, Boxes, Calculator, CalendarClock, Check, Clock, FileText, FolderArchive, LayoutGrid, Lock, Package, ReceiptText, ShieldCheck } from 'lucide-react'
+import { Archive, ArrowUpRight, Boxes, CalendarClock, Check, Clock, FileText, FolderArchive, LayoutGrid, Lock, Package, ShieldCheck } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { story } from '@/lib/story-content'
 
@@ -92,23 +92,6 @@ function Preview({ item }: { item: Item }) {
       </div>
     )
   }
-  if (item.id === 'accountra') {
-    // Decorative accounting SaaS preview: ledger rows and balance bars (shapes only, no data)
-    return (
-      <div className="prod-ui prod-ui-acc" aria-hidden="true">
-        <div className="prod-ui-row">
-          <span className="prod-ui-chip is-on"><ReceiptText className="h-3.5 w-3.5" /> Ledger</span>
-          <span className="prod-ui-dot" />
-        </div>
-        <div className="prod-acc-bars">
-          {[0.48, 0.72, 0.58, 0.88, 0.64, 0.94].map((v, k) => <span key={k} style={{ ['--v' as string]: v, ['--k' as string]: k }}><i /></span>)}
-        </div>
-        <div className="prod-acc-rows">
-          {[0, 1, 2].map((k) => <div key={k} className="prod-acc-row" style={{ ['--k' as string]: k }}><b /><i /></div>)}
-        </div>
-      </div>
-    )
-  }
   if (item.id === 'genarchives') {
     // Decorative digital archives preview: indexed archive shelves/folders (shapes only, no data)
     return (
@@ -124,7 +107,7 @@ function Preview({ item }: { item: Item }) {
       </div>
     )
   }
-  if (item.id === 'skedmii') {
+  if (item.id === 'skedmi') {
     // Decorative scheduling & appointment preview: calendar days and confirmed booking slots (shapes only, no data)
     return (
       <div className="prod-ui prod-ui-sked" aria-hidden="true">
@@ -170,13 +153,11 @@ function Glyph({ item }: { item: Item }) {
     ? ShieldCheck
     : item.id === 'inventries'
       ? Boxes
-      : item.id === 'accountra'
-        ? Calculator
-        : item.id === 'genarchives'
-          ? Archive
-          : item.id === 'skedmii'
-            ? CalendarClock
-            : LayoutGrid
+      : item.id === 'genarchives'
+        ? Archive
+        : item.id === 'skedmi'
+          ? CalendarClock
+          : LayoutGrid
   return <span className="prod-glyph-ico"><Icon className="h-5 w-5" aria-hidden /></span>
 }
 

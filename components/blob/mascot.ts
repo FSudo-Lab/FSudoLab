@@ -273,7 +273,7 @@ export type Frame = {
   hop: boolean                      // a small hop (undocking)
   flying: number                    // 0..1 travelling under its own power (jetpack): a lean and a stretch
   docked: boolean                   // resting in a section slot (a soft ground shadow)
-  product: string                   // Products: the product in focus ('juant' | 'hear' | 'meetasco' | 'inventries' | 'accountra' | 'genarchives')
+  product: string                   // Products: the product in focus ('juant' | 'hear' | 'meetasco' | 'inventries' | 'genarchives' | 'skedmi')
 }
 export type State = {
   blinkT: number; nextBlink: number; act: Action | null; actT: number; last: Action | null; idleT: number
@@ -343,17 +343,15 @@ export function updateMascot(m: Mascot, S: State, f: Frame): Action | null {
   if (formed && !reduced && f.ctx === 'products' && f.product && f.product !== S.lastProduct) {
     S.lastProduct = f.product
     const g: Action =
-      f.product === 'juant' || f.product === 'skedmii'
+      f.product === 'juant' || f.product === 'skedmi'
         ? 'clock'
         : f.product === 'hear'
           ? 'shh'
           : f.product === 'inventries'
             ? 'boxes'
-            : f.product === 'accountra'
-              ? 'inspect'
-              : f.product === 'genarchives'
-                ? 'bulb'
-                : 'cards'
+            : f.product === 'genarchives'
+              ? 'bulb'
+              : 'cards'
     if (start(S, g, 2)) started = started ?? g
   }
   S.ctxT += dt

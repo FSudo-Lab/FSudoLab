@@ -117,7 +117,7 @@ export const story = {
     eyebrow: 'Our products',
     title: 'Products we build',
     accent: 'and run.',
-    lead: 'Beyond client work, we make our own software. Seven products, each built for one job and built to last.',
+    lead: 'Beyond client work, we make our own software. Six products, each built for one job and built to last.',
     bg: '#150E24',
     items: [
       {
@@ -173,16 +173,6 @@ export const story = {
         cta: 'Coming soon',
       },
       {
-        id: 'accountra',
-        name: 'Accountra',
-        kind: 'Accounting SaaS',
-        tagline: 'Clear books. Confident decisions.',
-        body: 'An accounting SaaS service designed to keep bookkeeping, ledgers, and financial workflows organized in one place.',
-        points: ['Accounting workflows', 'Organized ledgers', 'Built for businesses'],
-        accent: '#22C55E',
-        cta: 'Coming soon',
-      },
-      {
         id: 'genarchives',
         name: 'GenArchives',
         kind: 'Digital archives',
@@ -193,8 +183,8 @@ export const story = {
         cta: 'Coming soon',
       },
       {
-        id: 'skedmii',
-        name: 'Skedmii',
+        id: 'skedmi',
+        name: 'skedmi',
         kind: 'Scheduling & Appointments',
         tagline: 'Book smarter. Never miss a slot.',
         body: 'A scheduling and appointment system designed to streamline bookings, calendars, and client reminders in one smooth flow.',

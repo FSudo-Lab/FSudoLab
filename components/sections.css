@@ -441,20 +441,12 @@ html[data-sudo-egg] .blob-layer { z-index: 35; }
   box-shadow: inset 0 -6px 0 -3px color-mix(in srgb, var(--acc) 45%, transparent); animation: prod-box .55s cubic-bezier(.2, 1.2, .3, 1) both; animation-delay: calc(.25s + var(--k) * 70ms); }
 .prod-inv-boxes i:nth-child(-n+3) { grid-row: 2; }
 @keyframes prod-box { from { opacity: 0; transform: translateY(-14px); } }
-/* Accountra decorative ledger & balance bars */
-.prod-acc-bars { display: flex; align-items: flex-end; gap: .4rem; height: 74px; padding: .5rem; border-radius: 12px; background: rgba(244, 239, 250, .05); }
-.prod-acc-bars span { flex: 1; height: 100%; display: flex; align-items: flex-end; border-radius: 5px; background: rgba(244, 239, 250, .06); overflow: hidden; }
-.prod-acc-bars i { display: block; width: 100%; height: calc(var(--v) * 100%); border-radius: 5px; background: linear-gradient(180deg, color-mix(in srgb, var(--acc) 90%, white), var(--acc)); transform-origin: 50% 100%; animation: prod-level .65s cubic-bezier(.2, .9, .3, 1) both; animation-delay: calc(var(--k) * 65ms); }
-.prod-acc-rows { display: grid; gap: .4rem; }
-.prod-acc-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .45rem .65rem; border-radius: 9px; background: rgba(244, 239, 250, .05); animation: prod-card .5s cubic-bezier(.2, .9, .3, 1) both; animation-delay: calc(.15s + var(--k) * 70ms); }
-.prod-acc-row b { height: 7px; width: 54%; border-radius: 5px; background: rgba(244, 239, 250, .2); }
-.prod-acc-row i { height: 7px; width: 22%; border-radius: 5px; background: color-mix(in srgb, var(--acc) 80%, white); }
 /* GenArchives decorative archive vault cards */
 .prod-arch-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem; }
 .prod-arch-card { display: grid; gap: .45rem; padding: .65rem; border-radius: 11px; background: rgba(244, 239, 250, .05); border-top: 2px solid color-mix(in srgb, var(--acc) 75%, transparent); animation: prod-card .55s cubic-bezier(.2, .9, .3, 1) both; animation-delay: calc(var(--k) * 75ms); }
 .prod-arch-card span { height: 7px; width: 65%; border-radius: 4px; background: rgba(244, 239, 250, .26); }
 .prod-arch-card i { height: 18px; border-radius: 6px; background: color-mix(in srgb, var(--acc) 18%, rgba(244, 239, 250, .06)); }
-/* Skedmii decorative scheduling calendar & appointment slots */
+/* skedmi decorative scheduling calendar & appointment slots */
 .prod-sked-days { display: grid; grid-template-columns: repeat(5, 1fr); gap: .35rem; }
 .prod-sked-days span { display: grid; place-items: center; height: 28px; border-radius: 8px; font-size: .72rem; font-weight: 600; color: rgba(244, 239, 250, .58); background: rgba(244, 239, 250, .05); }
 .prod-sked-days span[data-on='true'] { color: #0B0912; background: color-mix(in srgb, var(--acc) 88%, white); box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--acc) 80%, transparent); }
@@ -474,7 +466,7 @@ html[data-sudo-egg] .blob-layer { z-index: 35; }
 .prod-live-link { display: inline-flex; align-items: center; gap: .55rem; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--acc) 55%, rgba(255, 255, 255, .2)); background: color-mix(in srgb, var(--acc) 18%, rgba(244, 239, 250, .06)); padding: .5rem 1.05rem; font-size: .84rem; font-weight: 600; color: #F4EFFA; transition: transform .35s cubic-bezier(.16, 1, .3, 1), background-color .25s ease, border-color .25s ease, box-shadow .35s ease; }
 .prod-live-link:hover { transform: translateY(-2px); background: var(--acc); border-color: var(--acc); color: #ffffff; box-shadow: 0 12px 28px -10px color-mix(in srgb, var(--acc) 85%, transparent); }
 @media (prefers-reduced-motion: reduce) {
-  .prod-stage, .prod-col i, .prod-inv i, .prod-acc-bars i, .prod-acc-row, .prod-arch-card { animation: none; } .prod-clock-m { animation: none; }
+  .prod-stage, .prod-col i, .prod-inv i, .prod-arch-card { animation: none; } .prod-clock-m { animation: none; }
   .prod-tab { opacity: 1; transform: none; transition: background .2s, border-color .2s, color .2s; }
 }
 
@@ -514,7 +506,7 @@ html[data-sudo-egg] .blob-layer { z-index: 35; }
 /* WEB-07: infinite loops pause when they are not visible (each one cost a style recalculation every frame, page-wide
    while scrolling, Confirmed by an invalidation trace) */
 .sudo-call:not(.is-on) .sudo-call-dot { animation: none; }
-.products:not([data-live]) .prod-clock-m, .products:not([data-live]) .prod-col i, .products:not([data-live]) .prod-inv i, .products:not([data-live]) .prod-acc-bars i, .products:not([data-live]) .prod-acc-row, .products:not([data-live]) .prod-arch-card { animation-play-state: paused; }
+.products:not([data-live]) .prod-clock-m, .products:not([data-live]) .prod-col i, .products:not([data-live]) .prod-inv i, .products:not([data-live]) .prod-arch-card { animation-play-state: paused; }
 #top[data-offscreen] .scroll-cue-line::after { animation-play-state: paused; }
 .dim[data-moved] .dim-cue span { animation: none; }
 
